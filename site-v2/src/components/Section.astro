@@ -2,23 +2,16 @@
 interface Props {
   id: string;
   label: string;
-  index?: string;
 }
 
-const { id, label, index } = Astro.props;
+const { id, label } = Astro.props;
 ---
 
 <section id={id} class="reveal scroll-mt-20 lg:scroll-mt-24">
-  <header class="flex items-center gap-3 mb-7">
-    {index && (
-      <span class="font-mono text-[0.7rem] tabular-nums tracking-[0.14em] text-accent">
-        {index}
-      </span>
-    )}
-    <h2 class="font-mono font-medium text-xs uppercase tracking-[0.08em] md:tracking-[0.18em] text-fg-muted whitespace-nowrap">
-      {label}
-    </h2>
-    <span class="h-px flex-1 bg-border" aria-hidden="true"></span>
-  </header>
+  <h2
+    class="font-mono font-semibold text-lg md:text-xl uppercase tracking-[0.1em] md:tracking-[0.14em] text-accent mb-8"
+  >
+    {label}
+  </h2>
   <slot />
 </section>

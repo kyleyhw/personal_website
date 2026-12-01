@@ -108,6 +108,56 @@ body {
   color: var(--bg);
 }
 
+/* ============================================================
+   Shared entry format — every list section (education, research,
+   repos, awards, courses, skills) uses these so the page reads as
+   one system: serif title, muted serif body, small mono metadata,
+   hairline separators.
+   ============================================================ */
+@layer components {
+  .entry-list {
+    max-width: 42rem;
+    border-top: 1px solid var(--border);
+  }
+  .entry-list > li {
+    border-bottom: 1px solid var(--border);
+  }
+  .entry-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: 1.25rem;
+    row-gap: 0.25rem;
+    margin-bottom: 0.35rem;
+  }
+  .entry-title {
+    font-family: var(--font-serif);
+    font-weight: 500;
+    font-size: 1.125rem;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+    color: var(--fg);
+  }
+  .entry-sub {
+    font-size: 0.95rem;
+    line-height: 1.5;
+    color: color-mix(in srgb, var(--fg) 82%, transparent);
+  }
+  .entry-body {
+    font-size: 0.95rem;
+    line-height: 1.7;
+    color: var(--fg-muted);
+  }
+  .entry-meta {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--fg-subtle);
+    white-space: nowrap;
+  }
+}
+
 /* In @layer base so Tailwind utilities (text-fg-muted etc.) on links win;
    unlayered CSS would override every layered utility. */
 @layer base {

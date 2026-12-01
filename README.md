@@ -4,9 +4,9 @@ Source for **[kyleyhw.github.io/personal_website](https://kyleyhw.github.io/pers
 
 Static [Astro](https://astro.build) site with Markdown content collections,
 tokenised [Tailwind v4](https://tailwindcss.com) design system (warm light
-palette + dark mode toggle), Fraunces / Inter / JetBrains Mono typography,
-Anthropic-flavour scroll and load animations, and a build-time GitHub API
-sync for project metadata. Deployed to GitHub Pages via a workflow that
+palette + dark mode toggle), Fraunces / JetBrains Mono typography, an
+animated glyph-field background that shimmers around the cursor, and
+build-time syncs for GitHub project metadata and the latest CV PDF. Deployed to GitHub Pages via a workflow that
 fires on every push to `master`.
 
 The live site lives under [`site-v2/`](./site-v2). The repository root
@@ -22,7 +22,8 @@ personal_website/
 │   │   ├── profile_pic.jpeg
 │   │   └── climbing/                # media + optional same-basename .md sidecars
 │   ├── src/
-│   │   ├── components/              # SiteHeader, Section, Socials, ThemeToggle
+│   │   ├── components/              # SiteHeader, Section, ProjectCard, IntroHero,
+│   │   │                            # CursorGlyphField, Socials, ThemeToggle
 │   │   ├── content/                 # validated Markdown/YAML content
 │   │   │   ├── site.yaml            # name, tagline, socials, CV URL, featured-repos whitelist
 │   │   │   ├── about/main.md
@@ -38,8 +39,11 @@ personal_website/
 │   │   ├── pages/index.astro        # single-page site; also scans public/climbing/
 │   │   └── styles/global.css        # CSS-variable tokens, @theme, motion layer
 │   ├── scripts/
-│   │   └── fetch-github-repos.mjs   # prebuild GitHub API sync
-│   ├── docs/DEPLOY.md               # full deployment notes
+│   │   ├── fetch-github-repos.mjs   # prebuild GitHub API sync
+│   │   └── fetch-cv.mjs             # prebuild: latest CV PDF from kyle_wong_cv@industry
+│   ├── docs/
+│   │   ├── DEPLOY.md                # full deployment notes
+│   │   └── CURSOR_FIELD.md          # glyph-field maths, rendering, constants
 │   ├── astro.config.mjs
 │   └── package.json
 ├── .github/workflows/deploy.yml     # GH Pages CI/CD
@@ -53,6 +57,9 @@ personal_website/
 
 - [`site-v2/docs/DEPLOY.md`](./site-v2/docs/DEPLOY.md) — GitHub Pages
   deployment, custom domain migration, failure modes.
+- [`site-v2/docs/CURSOR_FIELD.md`](./site-v2/docs/CURSOR_FIELD.md) — the
+  animated glyph background: flow and diffusion equations, stability
+  condition, rendering strategy, and the reasoning behind each constant.
 
 ## Quick start
 
@@ -123,9 +130,21 @@ the latest master commit is ever live.
   as utilities (`bg-bg`, `text-fg`, `text-accent`). A single
   `data-theme` attribute flip re-themes the whole document.
 - **Typography.** Fraunces (variable serif, with optical-size axis
-  driven for display sizes via `font-variation-settings: "opsz" 144`),
-  Inter (variable sans), JetBrains Mono (variable mono). Self-hosted
-  via `@fontsource*` — no Google Fonts runtime request.
+  driven for display sizes via `font-variation-settings: "opsz" 144`)
+  for all reading text; JetBrains Mono (variable mono) only for section
+  headings, navigation and metadata. Self-hosted via `@fontsource*` —
+  no Google Fonts runtime request.
+- **Entry format.** Every list section uses the shared `.entry-*`
+  classes in `global.css` (`@layer components`): serif title, muted
+  secondary line and body, small mono metadata (dates, amounts,
+  locations), hairline separators. Section headings are large orange
+  mono uppercase labels.
+- **Background.** `CursorGlyphField` — see
+  [`site-v2/docs/CURSOR_FIELD.md`](./site-v2/docs/CURSOR_FIELD.md).
+- **Favicon.** `public/favicon.svg` is "KW" outlined from Fraunces at
+  the name heading's axis settings (weight 600 for small-size legibility),
+  filled with the accent colour (#EA580C, #FF6A2C under a dark browser
+  theme); `favicon.ico` holds 16/32/48 px renders of it.
 - **Motion.** `.load-fade-up`, `.word` (stagger via `--i` custom
   property), `.blur-in`, and a generic `.reveal` / `.is-visible` pair
   driven by an `IntersectionObserver` in `Layout.astro`. All motion
