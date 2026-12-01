@@ -199,31 +199,14 @@ function parseCourseGroups(body?: string): CourseGroup[] {
 interface SkillCategory {
   label: string;
   text: string;
-  pills?: string[];
 }
 
 function parseSkills(body?: string): SkillCategory[] {
-  const bullets = parseMarkdownBullets(body);
   const categories: SkillCategory[] = [];
-  for (const b of bullets) {
+  for (const b of parseMarkdownBullets(body)) {
     const m = b.match(/^\*\*(.+?):?\*\*\s*(.+)$/);
     if (!m) return [];
-    const label = m[1].replace(/:$/, "").trim();
-    const text = m[2].trim();
-    const parts = text
-      .replace(/\.$/, "")
-      .split(/\s*,\s*/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const isShortList =
-      parts.length >= 3 && parts.every((p) => p.length <= 40 && !/\band\b/i.test(p));
-    categories.push({
-      label,
-      text,
-      pills: isShortList
-        ? parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1))
-        : undefined,
-    });
+    categories.push({ label: m[1].replace(/:$/, "").trim(), text: m[2].trim() });
   }
   return categories;
 }
@@ -243,10 +226,10 @@ const lastUpdated = new Date().toLocaleDateString("en-GB", {
 const navItems = [
   { id: "about", label: "About" },
   { id: "education", label: "Education" },
-  { id: "experience", label: "Experience" },
-  { id: "projects", label: "Projects" },
-  { id: "awards", label: "Awards" },
-  { id: "courses", label: "Courses" },
+  { id: "experience", label: "Research Experience" },
+  { id: "projects", label: "Featured Repos" },
+  { id: "awards", label: "Honours, Awards and Scholarships" },
+  { id: "courses", label: "Selected Courses" },
   { id: "skills", label: "Skills" },
   { id: "personal", label: "Personal" },
   { id: "climbing", label: "Climbing" },
@@ -259,9 +242,9 @@ const leadProseClass = [
 ].join(" ");
 
 const proseClass = [
-  "max-w-2xl text-fg-muted text-[0.95rem] leading-relaxed",
+  "max-w-2xl text-fg-muted text-[0.95rem] leading-[1.7]",
   "[&>p]:mb-5",
-  "[&_h2]:font-serif [&_h2]:font-medium [&_h2]:text-xl [&_h2]:text-fg [&_h2]:mt-10 [&_h2]:mb-4 [&_h2]:pb-2 [&_h2]:border-b [&_h2]:border-border [&_h2:first-child]:mt-0",
+  "[&_h2]:font-serif [&_h2]:font-medium [&_h2]:text-lg [&_h2]:text-fg [&_h2]:mt-10 [&_h2]:mb-3 [&_h2:first-child]:mt-0",
   "[&_ul]:space-y-2.5 [&_ul]:pl-5 [&_ul]:list-disc [&_ul]:marker:text-accent/70",
   "[&_strong]:text-fg [&_strong]:font-medium",
 ].join(" ");
@@ -308,92 +291,67 @@ const proseClass = [
 
     <main class="lg:py-20 space-y-20 pb-24">
       {AboutContent && (
-        <Section id="about" index="01" label="About">
+        <Section id="about" label="About">
           <div class={leadProseClass}>
             <AboutContent />
           </div>
         </Section>
       )}
 
-      <Section id="education" index="02" label="Education">
-        <ol class="relative border-l border-border pl-6 md:pl-7 space-y-10 max-w-2xl">
+      <Section id="education" label="Education">
+        <ul class="entry-list">
           {education.map((entry) => (
-            <li class="group relative">
-              <span
-                aria-hidden="true"
-                class="absolute -left-[29px] md:-left-[33px] top-[0.55rem] w-2.5 h-2.5 rounded-full border border-border-strong bg-bg
-                       transition-colors duration-200 group-hover:border-accent group-hover:bg-accent"
-              ></span>
-              <div class="flex flex-col sm:flex-row sm:justify-between sm:items-baseline gap-1 sm:gap-4 mb-1.5">
-                <h3 class="font-serif font-medium text-xl text-fg tracking-[-0.01em]">
-                  {entry.data.institution}
-                </h3>
-                <span class="font-mono text-xs tabular-nums text-fg-subtle whitespace-nowrap">
+            <li class="py-6">
+              <div class="entry-head">
+                <h3 class="entry-title">{entry.data.institution}</h3>
+                <span class="entry-meta">
                   {fmtYear(entry.data.startDate)}–{fmtYear(entry.data.endDate)}
                 </span>
               </div>
-              <p class="text-fg/85 text-[0.94rem] leading-snug mb-1">
-                {entry.data.degree}
-              </p>
-              <p class="font-mono text-[0.72rem] uppercase tracking-[0.1em] text-fg-subtle">
-                {entry.data.location}
-              </p>
+              <p class="entry-sub">{entry.data.degree}</p>
+              <p class="entry-meta uppercase tracking-[0.1em] mt-1.5">{entry.data.location}</p>
               {entry.data.honour && (
-                <p class="mt-2 inline-flex items-center gap-2 text-xs italic text-fg-muted">
-                  <span class="w-1 h-1 rounded-full bg-accent/80 shrink-0" aria-hidden="true"></span>
-                  <span>{entry.data.honour}</span>
-                </p>
+                <p class="entry-body italic mt-2">{entry.data.honour}</p>
               )}
             </li>
           ))}
-        </ol>
+        </ul>
       </Section>
 
-      <Section id="experience" index="03" label="Research Experience">
-        <ol class="relative border-l border-border pl-6 md:pl-7 space-y-11 max-w-2xl">
+      <Section id="experience" label="Research Experience">
+        <ul class="entry-list">
           {experience.map(async (entry) => {
             const { Content } = await render(entry);
             return (
-              <li class="group relative">
-                <span
-                  aria-hidden="true"
-                  class="absolute -left-[29px] md:-left-[33px] top-[0.55rem] w-2.5 h-2.5 rounded-full border border-border-strong bg-bg
-                         transition-colors duration-200 group-hover:border-accent group-hover:bg-accent"
-                ></span>
-                <div class="flex flex-col sm:flex-row sm:justify-between sm:items-baseline gap-1 sm:gap-4 mb-1.5">
-                  <h3 class="font-serif font-medium text-xl text-fg tracking-[-0.01em]">
-                    {entry.data.role}
-                  </h3>
-                  <span class="font-mono text-xs tabular-nums text-fg-subtle whitespace-nowrap">
+              <li class="py-6">
+                <div class="entry-head">
+                  <h3 class="entry-title">{entry.data.role}</h3>
+                  <span class="entry-meta">
                     {fmtYear(entry.data.startDate)}–{fmtYear(entry.data.endDate)}
                   </span>
                 </div>
-                <p class="text-fg/80 text-sm mb-3">
-                  <span>{entry.data.organization}</span>
+                <p class="entry-sub mb-3">
+                  {entry.data.organization}
                   {entry.data.supervisor && (
                     <span class="text-fg-subtle"> · {entry.data.supervisor}</span>
                   )}
                 </p>
-                <div class="text-fg-muted text-[0.93rem] leading-relaxed [&_p]:mb-2.5 [&_p:last-child]:mb-0">
+                <div class="entry-body [&_p]:mb-2.5 [&_p:last-child]:mb-0">
                   <Content />
                 </div>
                 {entry.data.skills && (
-                  <div class="flex flex-wrap gap-1.5 mt-4">
-                    {entry.data.skills.map((s) => (
-                      <span class="font-mono text-[0.68rem] uppercase tracking-wider text-fg-muted bg-bg-elevated/80 border border-border rounded-md px-2 py-0.5">
-                        {s}
-                      </span>
-                    ))}
-                  </div>
+                  <p class="entry-meta uppercase tracking-[0.1em] mt-3 whitespace-normal">
+                    {entry.data.skills.join(" · ")}
+                  </p>
                 )}
               </li>
             );
           })}
-        </ol>
+        </ul>
       </Section>
 
-      <Section id="projects" index="04" label="Featured Repos">
-        <ul class="group/list max-w-2xl border-b border-border">
+      <Section id="projects" label="Featured Repos">
+        <ul class="entry-list">
           {projects.map((entry) => (
             <li>
               <ProjectCard
@@ -410,17 +368,15 @@ const proseClass = [
       </Section>
 
       {AwardsContent && (
-        <Section id="awards" index="05" label="Honours, Awards & Scholarships">
+        <Section id="awards" label="Honours, Awards and Scholarships">
           {parsedAwards.length > 0 ? (
-            <ul class="max-w-2xl divide-y divide-border border-y border-border">
+            <ul class="entry-list">
               {parsedAwards.map((award) => (
-                <li class="py-3.5 flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1 sm:gap-6">
-                  <span class="text-[0.94rem] font-medium text-fg leading-snug">
-                    {award.title}
-                  </span>
-                  <span class="font-mono text-xs tabular-nums text-fg-muted whitespace-nowrap shrink-0">
-                    {award.meta}
-                  </span>
+                <li class="py-4">
+                  <div class="entry-head mb-0">
+                    <span class="entry-title text-base">{award.title}</span>
+                    <span class="entry-meta">{award.meta}</span>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -433,21 +389,19 @@ const proseClass = [
       )}
 
       {CoursesContent && (
-        <Section id="courses" index="06" label="Selected Courses">
+        <Section id="courses" label="Selected Courses">
           {parsedCourseGroups.length > 0 ? (
-            <div class="max-w-2xl grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-8">
+            <div class="max-w-2xl space-y-10">
               {parsedCourseGroups.map((group) => (
                 <div>
-                  <h3 class="font-serif font-medium text-base text-fg mb-3.5 pb-2 border-b border-border">
-                    {group.institution}
-                  </h3>
-                  <ul class="space-y-2">
+                  <h3 class="entry-title mb-3">{group.institution}</h3>
+                  <ul class="entry-list">
                     {group.courses.map((course) => (
-                      <li class="flex items-baseline justify-between gap-3 text-sm">
-                        <span class="text-fg-muted leading-snug">{course.name}</span>
-                        <span class="font-mono text-[0.7rem] tabular-nums text-fg-subtle shrink-0">
-                          {course.year}
-                        </span>
+                      <li class="py-2.5">
+                        <div class="entry-head mb-0">
+                          <span class="entry-sub">{course.name}</span>
+                          <span class="entry-meta">{course.year}</span>
+                        </div>
                       </li>
                     ))}
                   </ul>
@@ -463,32 +417,16 @@ const proseClass = [
       )}
 
       {SkillsContent && (
-        <Section id="skills" index="07" label="Skills">
+        <Section id="skills" label="Skills">
           {parsedSkills.length > 0 ? (
-            <dl class="max-w-2xl divide-y divide-border border-y border-border">
+            <ul class="entry-list">
               {parsedSkills.map((cat) => (
-                <div class="py-4 grid grid-cols-1 sm:grid-cols-[10rem_1fr] gap-2 sm:gap-6 items-baseline">
-                  <dt class="font-mono text-[0.7rem] uppercase tracking-[0.14em] text-fg-subtle">
-                    {cat.label}
-                  </dt>
-                  <dd class="m-0">
-                    {cat.pills ? (
-                      <ul class="flex flex-wrap gap-1.5">
-                        {cat.pills.map((pill) => (
-                          <li class="rounded-md border border-border bg-bg-elevated/55 px-2.5 py-1 text-xs text-fg/85">
-                            {pill}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p class="text-[0.92rem] text-fg-muted leading-relaxed">
-                        {cat.text}
-                      </p>
-                    )}
-                  </dd>
-                </div>
+                <li class="py-6">
+                  <h3 class="entry-title mb-2">{cat.label}</h3>
+                  <p class="entry-body">{cat.text}</p>
+                </li>
               ))}
-            </dl>
+            </ul>
           ) : (
             <div class={proseClass}>
               <SkillsContent />
@@ -498,14 +436,14 @@ const proseClass = [
       )}
 
       {PersonalContent && (
-        <Section id="personal" index="08" label="Personal">
+        <Section id="personal" label="Personal">
           <div class={proseClass}>
             <PersonalContent />
           </div>
         </Section>
       )}
 
-      <Section id="climbing" index="09" label="Climbing">
+      <Section id="climbing" label="Climbing">
         {climbing.length === 0 ? (
           <p class="text-fg-muted text-sm max-w-xl">
             Clips and photos coming soon. Drop media
