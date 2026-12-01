@@ -4,10 +4,11 @@
 **cosmic web** — voids, filaments and nodes — as monospace glyph density
 behind the page. The web is generated with the **Zel'dovich
 approximation** from a random Gaussian density field. The cursor and
-page elements (photo, name, section headings) act as **gravitational
-lenses**: the web bends around them and Einstein rings form at their
-Einstein radii. A readability mask fades the glyphs wherever text sits
-on top of them.
+the profile photo act as **point-mass gravitational lenses**: the web
+bends around them and circular Einstein rings form at their Einstein
+radii. On load the web condenses out of a uniform lattice while the
+photo fades in and acquires its ring (see [Opening sequence](#opening-sequence)).
+A readability mask fades the glyphs wherever text sits on top of them.
 
 ```
       ·:+-:·             ·-:  ·-:          ::·      voids     → blank
@@ -90,7 +91,7 @@ gently, and the web drifts at a few px/s.
 1. **Setup (once).** One particle per glyph cell in a box of
    $N_B\times N_B$ cells, $N_B$ from the *screen* size so mobile
    address-bar resizes never regenerate the universe. $\boldsymbol\psi$
-   and $\lambda_1$ are evaluated per particle (≈ 80 × 11k sin/cos
+   and $\lambda_1$ are evaluated per particle (≈ 80 × 26k sin/cos
    pairs) in main-thread slices of at most 4 ms across animation
    frames, so loading never blocks input; the web fades in when done.
    The seed comes from `crypto.getRandomValues` into a mulberry32
@@ -122,7 +123,8 @@ $$
 
 where $\theta_E$ is the Einstein radius, $r_c = 0.15\,\theta_E$ a core
 that removes the central singularity, and $w$ a smoothstep taper from 1
-at $2.5\,\theta_E$ to 0 at $4.5\,\theta_E$. An untruncated point mass
+at $2\,\theta_E$ to 0 at $3\,\theta_E$ (where the deflection has
+fallen to $\theta_E/3$). An untruncated point mass
 deflects by $\theta_E^2/r$ at any distance, which would shift the whole
 web by every lens and make every cell depend on every lens; the taper —
 the screen analogue of a tidally truncated halo — keeps each lens local.
@@ -156,28 +158,67 @@ $$
 
 (the taper's derivative is neglected; it is small where the taper acts).
 For a single point lens $\mu = |1 - (\theta_E/\theta)^4|^{-1}$, which
-diverges on the critical curve $\theta = \theta_E$. Cells with
-$\mu > 1.7$ — the annulus $0.86\,\theta_E < \theta < 1.27\,\theta_E$,
-wider than one glyph so the ring is continuous on the grid — draw a ring
-stroke instead of the web, at three strengths ($\mu$ > 1.7 / 3 / 6).
-The stroke (`-`, `\`, `|`, `/`) follows the **stretch direction**, the
-eigenvector of $\mathbf A$ with the smaller $|\lambda|$: tangential to
-the ring, so the ring is drawn by the actual shear field. Overlapping
-lenses (the masses along a word) merge their critical curves into
-elongated shapes, as in real multi-component lenses.
+diverges on the critical curve $\theta = \theta_E$. Near it,
+$1 - (\theta_E/\theta)^4 \approx 4(\theta - \theta_E)/\theta_E$, so
+
+$$
+\mu \approx \frac{\theta_E}{4\,|\theta - \theta_E|}
+\quad\Rightarrow\quad
+\text{half-width of } \{\mu > \mu_\text{min}\} = \frac{\theta_E}{4\mu_\text{min}} .
+$$
+
+A fixed threshold would make large lenses' rings proportionally thick,
+so the threshold scales with the dominant lens at each cell,
+$\mu_\text{min} = \max(1.5,\ \theta_E/5S)$, giving every ring a
+half-width of about $1.25\,S$ (never thinner than the $\mu > 1.5$ band,
+$0.83\,\theta_E < \theta < 1.35\,\theta_E$, which keeps small rings
+continuous on the grid). Cells inside the band draw a **shear whisker** —
+a short line segment — instead of the web. Its opacity rises with
+$\ln(\mu/\mu_\text{min})$ over five levels up to $5.3\,\mu_\text{min}$,
+so the ring is brightest on the critical curve and fades on both sides.
+Its direction is the **stretch direction**, the eigenvector of
+$\mathbf A$ with the smaller $|\lambda|$, quantised to 32 angles
+(5.6° steps): tangential to the ring, the same convention as the
+whisker plots used to display weak-lensing shear. Whiskers are drawn as
+line segments rather than font glyphs because a monospace `/` is far
+steeper than 45°.
+
+Only circular page elements are lenses. A single point mass is
+spherically symmetric and gives a circular ring; chains of masses along
+text (tried earlier) merge into elongated critical curves that read as
+asymmetric clutter.
 
 ### Masses
 
 | Lens | $\theta_E$ | Notes |
 |---|---|---|
 | Cursor | $64\sqrt{m(t)}$ px | Orange ring. $m$ rises to 1 with time constant 0.12 s while the cursor moves (> 40 px/s) and decays with 1 s at rest; mass, not radius, relaxes because $\theta_E \propto \sqrt M$. |
-| Page elements | $\sqrt{0.5\,wh}$ | One rule — mass ∝ area — for the photo (sidebar and intro), the name and visible section headings. Ink-coloured rings. |
-| Text (name, headings) | $\theta_E/\sqrt n$ each | Split into $n = \mathrm{round}(w/120\,\mathrm{px})$ (1–4) equal masses along the width, since $\theta_E^2 \propto M$. |
+| Photo | $\sqrt{0.5\,wh}$ | Mass ∝ area: ≈ 68 px in the sidebar (ring ≈ 20 px outside the photo), ≈ 136 px on the intro. Ink-coloured ring. |
 
-During the intro's slide into the sidebar, the moving photo and name
-lenses follow the FLIP analytically from the inline CSS variables
-(`--intro-progress`, `--target-x/y`, `--target-scale`), so no layout is
-read per frame.
+During the intro's slide into the sidebar, the photo lens follows the
+FLIP analytically from the inline CSS variables (`--intro-progress`,
+`--target-x/y`, `--target-scale`), so the ring travels and shrinks with
+the photo and no layout is read per frame.
+
+## Opening sequence
+
+Times from page load; CSS delays in `IntroHero.astro` and ramps in the
+field script share this timeline.
+
+| Time | Background | Foreground |
+|---|---|---|
+| 0–0.6 s | Uniform lattice fades in: $D = 0$, so $\rho/\bar\rho = 1$ everywhere — the homogeneous early universe. | — |
+| 0.3–2.5 s | Structure formation: $D(t) = D_\ast[1 - (1-\tau)^3]$, an ease-out over 2.2 s. | — |
+| 0.5 s | — | Photo fades in. |
+| 0.6–1.8 s | Photo lens mass ramps 0 → 1 (smoothstep); $\theta_E \propto \sqrt M$, so the ring grows outward and settles. | — |
+| 1.0 / 1.4 s | — | Name, then tagline fade in; the intro readability mask fades in with them (1.0–1.9 s). |
+| 2.0 s | — | "Scroll" with its arrow fades in, then bobs. |
+
+On the first scroll input the photo and name slide into the sidebar;
+the ring travels with the photo, the intro text mask fades out, and the
+intro canvas's strength eases from 1 to the page's 0.7 so the two
+canvases match at the handoff. Deep links and reduced-motion users skip
+the intro and see the formed web.
 
 ## Readability mask
 
@@ -194,6 +235,10 @@ box:
 |---|---|---|---|---|
 | opacity × | 0.15 | 0.3 | 0.55 | 1 |
 
+While the intro is up, the same mask is built from the intro's own
+name and tagline line boxes (measured once at rest) and faded with
+their entrance and with the slide-out.
+
 The steps are written into a tiny mask image (one pixel per glyph
 cell), which each frame erases from the glyph layer with
 `destination-out` compositing and bilinear upscaling. Scrolling
@@ -202,10 +247,13 @@ upscaling makes the fade a smooth gradient below the glyph spacing.
 
 ## Rendering and latency
 
-- **Glyph atlas:** each sprite (7 density levels; 4 stroke orientations
-  × 3 strengths × 2 tints for rings) is rasterised once with its colour
-  and opacity baked in; frames are composed with `drawImage` blits at
-  integer device pixels.
+- **Glyph atlas:** each sprite (7 density glyphs; 32 whisker
+  orientations × 5 opacity levels × 2 tints) is rasterised once with its
+  colour and opacity baked in; frames are composed with `drawImage`
+  blits at integer device pixels.
+- **Half-rate far field:** cells outside every lens's reach change only
+  through the drift (0.075 px per frame), so they are evaluated on
+  alternate rows per frame; lensed and ring cells every frame.
 - **Static-lens cache:** the page lenses move only on scroll, resize or
   during the intro FLIP. Their summed deflection and Jacobian are cached
   per cell and rebuilt only when a fingerprint of their positions
@@ -219,10 +267,13 @@ upscaling makes the fade a smooth gradient below the glyph spacing.
   background show identical frames, so the intro → page cross-fade is
   seamless (glyph opacity $a\,o + a(1-o) = a$ for overlay opacity $o$).
 - **Measured cost** (animation callback, headless Chromium with
-  software rendering, 1440 × 900): cursor moving continuously — median
-  1.8 ms (p95 3.3 ms) at device-pixel ratio 1, 2.5 ms (p95 3.9 ms) at
-  ratio 2; scrolling at ratio 2 — median 1.0 ms (p95 3.5 ms). Budget:
-  median ≤ 3 ms, p95 ≤ 5 ms.
+  *software* rendering, 1440 × 900, 12 px grid): idle 0.9–1.4 ms;
+  cursor moving continuously at device-pixel ratio 2 — median
+  3.2–3.9 ms, p95 4.8–5.8 ms over three runs; scrolling — median
+  1.2 ms, p95 2.2 ms. With off-screen blits disabled the moving-cursor
+  median is 1.6 ms, so the remainder is software `drawImage` cost
+  (≈ 4 µs × ~380 blits), which GPU-accelerated canvases in desktop
+  browsers perform far faster. Budget: median ≤ 3 ms, p95 ≤ 5 ms.
 - `prefers-reduced-motion: reduce` draws one static frame (no drift or
   breathing), re-rendered only when scrolling moves the mask.
 
@@ -230,9 +281,9 @@ upscaling makes the fade a smooth gradient below the glyph spacing.
 
 | Constant | Value | Reason |
 |---|---|---|
-| `S` | 18 px | Glyph spacing: dense enough to read as a field. |
-| `FONT_PX` | 11.5 px | ≈ 0.64 S leaves gaps between glyphs. |
-| `MODES` | 80 | 40 looked periodic; 80 gives branching filaments. Setup ≈ 20 ms, sliced. |
+| `S` | 12 px | Fine grid: smooth rings and a detailed web (2.25× the cells of 18 px). |
+| `FONT_PX` | 8.2 px | ≈ 0.68 S leaves gaps between glyphs. |
+| `MODES` | 80 | 40 looked periodic; 80 gives branching filaments. Setup ≈ 40 ms, sliced. |
 | `WEB_SCALE` | 230 px | Typical void size ≈ 13 cells: several voids per screen. |
 | `K_CUT` | $2\pi/110$ px⁻¹ | Suppresses structure below ≈ 6 cells, which glyphs cannot resolve. |
 | `SPECTRAL_INDEX` | −1 | Red spectrum: large filaments dominate over small clumps. |
@@ -246,10 +297,13 @@ upscaling makes the fade a smooth gradient below the glyph spacing.
 | `CURSOR_THETA_E` | 64 px | Cursor ring ≈ 3.5 glyphs in radius: visible, not dominant. |
 | `CURSOR_RISE`, `CURSOR_DECAY` | 0.12 s, 1.0 s | Ring appears promptly on motion and fades gently at rest. |
 | `AREA_MASS` | 0.5 | Puts the sidebar photo's ring ≈ 20 px outside its edge. |
-| `MASS_SPACING` | 120 px | One point mass per ~120 px of text width. |
 | `CORE` | 0.15 θ_E | Softening well inside the ring. |
-| `TAPER_IN`, `TAPER_OUT` | 2.5, 4.5 θ_E | Lens influence ends smoothly; bounds per-frame work. |
-| `MU_RING` | 1.7, 3, 6 | Ring annulus wider than one glyph spacing (continuous ring). |
+| `TAPER_IN`, `TAPER_OUT` | 2, 3 θ_E | Lens influence ends smoothly; bounds per-frame work. |
+| `MU_MIN`, `RING_HALF_CELLS` | 1.5, 1.25 | Ring band half-width ≈ 1.25 S for every lens size. |
+| `MU_SPAN` | 5.3 | Opacity range in μ above the threshold (5 levels). |
+| `N_ORIENT` | 32 | Whisker angle steps of 5.6°: visually continuous around the ring. |
+| `PHOTO_RAMP` | 0.6–1.8 s | Photo lens mass ramp, aligned with the photo's fade-in. |
+| `FORM_DELAY`, `FORM_DUR` | 0.3 s, 2.2 s | Structure formation on load. |
 
 ## References
 

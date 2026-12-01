@@ -10,12 +10,12 @@
    density maps onto a glyph ramp (voids blank, filaments and
    nodes dense).
 
-   Lensing: the cursor and page elements (photo, name, section
-   headings) are thin gravitational lenses. Each cell is
+   Lensing: the cursor and the profile photo are point-mass
+   (spherically symmetric) gravitational lenses. Each cell is
    ray-traced backwards through the lens equation β = θ − Σα and
    shows ρ(β); where the magnification μ of a point source exceeds
-   a threshold, an oriented glyph follows the tangential shear,
-   drawing the Einstein ring.
+   a threshold, a short line segment ("shear whisker") is drawn
+   along the tangential stretch direction, tracing the Einstein ring.
 
    Readability: glyph opacity is attenuated over text line boxes
    (measured outside the animation loop, cached in document
@@ -51,8 +51,8 @@ const { variant = "ambient" } = Astro.props;
     var root = document.documentElement;
 
     // ---------- Constants (rationale in docs/CURSOR_FIELD.md) ----------
-    var S = 18; // px between glyph centres
-    var FONT_PX = 11.5; // glyph size, ≈ 0.64 S
+    var S = 12; // px between glyph centres (fine grid: smooth rings, detailed web)
+    var FONT_PX = 8.2; // glyph size, ≈ 0.68 S
     var MODES = 80; // Fourier modes in δ_L (more modes → less periodic, more branching)
     var WEB_SCALE = 230; // px, typical web cell size (sets the central |k|)
     var K_CUT = (2 * Math.PI) / 110; // small-scale cutoff of P(k), px⁻¹
@@ -63,7 +63,13 @@ const { variant = "ambient" } = Astro.props;
     var BREATH_PERIOD = 37; // s
     var DRIFT_X = 4.5, DRIFT_Y = 1.8; // px/s, slow drift of the web
     var SLICE_MS = 4; // max main-thread time per setup slice
-    var FADE_IN = 1.2; // s, fade-in once the universe is ready
+    var FADE_IN = 0.6; // s, fade-in of the initial uniform lattice once the universe is ready
+    // Structure formation on load: D grows from 0 to D* (ease-out cubic).
+    var FORM_DELAY = 0.3, FORM_DUR = 2.2; // s after setup completes
+    // Intro lens masses ramp in with their elements (s from navigation start;
+    // matches the CSS delays in IntroHero: photo 0.5 s, name 1.0 s).
+    var PHOTO_RAMP = [0.6, 1.8];
+    var INTRO_MASK_RAMP = [1.0, 1.9]; // s, intro text mask fades in with the name/tagline
     var READ_GAIN = 0.7; // field opacity behind page content (intro = 1)
 
     // Lensing (see docs/CURSOR_FIELD.md)
@@ -71,13 +77,18 @@ const { variant = "ambient" } = Astro.props;
     var CURSOR_RISE = 0.12, CURSOR_DECAY = 1.0; // s, mass growth while moving / decay at rest
     var CURSOR_MOVE_SPEED = 40; // px/s, above this the cursor counts as moving
     var AREA_MASS = 0.5; // θ_E² = AREA_MASS · area for page elements (mass ∝ area)
-    var MASS_SPACING = 120; // px, text lenses get one point mass per this much width (≤ 4)
     var CORE = 0.15; // core radius r_c as a fraction of θ_E (removes the singularity)
-    var TAPER_IN = 2.5, TAPER_OUT = 4.5; // truncation radii in units of θ_E
-    var MU_RING = [1.7, 3, 6]; // point-source magnification thresholds for ring strength 0/1/2
-    var RING_GLYPHS = ["-", "\\", "|", "/"]; // tangential stroke for stretch angle 0°, 45°, 90°, 135° (y down)
-    var RING_ALPHA_INK = [0.2, 0.28, 0.36];
-    var RING_ALPHA_ACCENT = [0.32, 0.46, 0.6];
+    var TAPER_IN = 2.0, TAPER_OUT = 3.0; // truncation radii in units of θ_E (deflection θ_E/3 at the cut)
+    // Ring: cells with μ > MU_MIN draw a whisker; opacity rises with ln μ up to MU_MAX.
+    // Near θ_E a point lens has μ ≈ θ_E / (4|θ − θ_E|), so a fixed threshold gives a band
+    // that widens with θ_E. The threshold scales with the dominant lens instead:
+    // μ_min = max(MU_MIN, θ_E / (RING_HALF_CELLS·4·S)) → half-width ≈ RING_HALF_CELLS·S.
+    var MU_MIN = 1.5, MU_SPAN = 5.3; // opacity rises with ln μ from μ_min to MU_SPAN·μ_min
+    var RING_HALF_CELLS = 1.25;
+    var N_ORIENT = 32; // whisker directions over 180° (5.6° steps)
+    var N_LEVEL = 5; // whisker opacity levels
+    var RING_ALPHA_INK = 0.38, RING_ALPHA_ACCENT = 0.62; // peak whisker opacity
+    var WHISKER_LEN = 0.85, WHISKER_WIDTH = 1.1; // length in units of S; stroke width in px
 
     var RAMP = [" ", "·", "·", ":", "-", "+", "*", "#"];
     var LEVEL_ALPHA = [0, 0.11, 0.15, 0.18, 0.2, 0.22, 0.25, 0.27]; // compressed range so filaments, not just nodes, read
@@ -243,7 +254,7 @@ const { variant = "ambient" } = Astro.props;
     var maskStep = new Uint8Array(0);
     var atlas = document.createElement("canvas"), actx = atlas.getContext("2d");
     var bg = document.createElement("canvas"), bctx = bg.getContext("2d");
-    var atlasVersion = -1, RING_COLS = 24;
+    var atlasVersion = -1;
     // Readability mask as a tiny image (one pixel per glyph cell), erased out of the
     // glyph layer with destination-out and bilinear upscaling: scrolling moves only
     // this image, never the glyph sprites.
@@ -253,8 +264,8 @@ const { variant = "ambient" } = Astro.props;
 
     function buildAtlas() {
       cell = Math.ceil(S * dpr);
-      atlas.width = cell * RING_COLS;
-      atlas.height = cell * 2; // row 0: density ramp; row 1: ring strokes
+      atlas.width = cell * Math.max(RAMP.length, N_ORIENT);
+      atlas.height = cell * (1 + 2 * N_LEVEL); // row 0: density ramp; then whiskers by (tint, level)
       actx.clearRect(0, 0, atlas.width, atlas.height);
       actx.font = FONT_PX * dpr + 'px "JetBrains Mono Variable", ui-monospace, monospace';
       actx.textAlign = "center";
@@ -264,13 +275,21 @@ const { variant = "ambient" } = Astro.props;
         actx.fillStyle = rgba(palette.fg, LEVEL_ALPHA[l] * darkBoost);
         actx.fillText(RAMP[l], l * cell + cell / 2, cell / 2);
       }
-      // Ring strokes: column = (tint·3 + strength)·4 + orientation.
+      // Shear whiskers: row 1 + tint·N_LEVEL + level, column = orientation (angle o·π/N_ORIENT, y down).
+      var half = (WHISKER_LEN * S * dpr) / 2;
+      actx.lineCap = "round";
+      actx.lineWidth = WHISKER_WIDTH * dpr;
       for (var tint = 0; tint < 2; tint++) {
-        for (var st = 0; st < 3; st++) {
-          var a = (tint ? RING_ALPHA_ACCENT : RING_ALPHA_INK)[st] * darkBoost;
-          actx.fillStyle = rgba(tint ? palette.accent : palette.fg, a);
-          for (var o = 0; o < 4; o++) {
-            actx.fillText(RING_GLYPHS[o], ((tint * 3 + st) * 4 + o) * cell + cell / 2, cell + cell / 2);
+        for (var lv = 0; lv < N_LEVEL; lv++) {
+          var peak = tint ? RING_ALPHA_ACCENT : RING_ALPHA_INK;
+          actx.strokeStyle = rgba(tint ? palette.accent : palette.fg, peak * (0.3 + (0.7 * lv) / (N_LEVEL - 1)) * darkBoost);
+          var cy0 = (1 + tint * N_LEVEL + lv) * cell + cell / 2;
+          for (var o = 0; o < N_ORIENT; o++) {
+            var an = (o * Math.PI) / N_ORIENT, cx0 = o * cell + cell / 2;
+            actx.beginPath();
+            actx.moveTo(cx0 - half * Math.cos(an), cy0 - half * Math.sin(an));
+            actx.lineTo(cx0 + half * Math.cos(an), cy0 + half * Math.sin(an));
+            actx.stroke();
           }
         }
       }
@@ -348,47 +367,45 @@ const { variant = "ambient" } = Astro.props;
     }
 
     // Page lenses (mass ∝ area). Cached like the text rects.
-    var pageLenses = [], introPhotoBase = null, introNameBase = null;
+    var pageLenses = [], introPhotoBase = null, introTextRects = [];
     function textBox(el) {
       var r = document.createRange();
       r.selectNodeContents(el);
       return r.getBoundingClientRect();
     }
-    function addLens(out, rect, sy, pinned, circle) {
+    // Only circular elements are lenses: a single point mass is spherically symmetric
+    // and gives a circular Einstein ring (a chain of masses along text would not).
+    function addLens(out, rect, sy, pinned) {
       if (!rect || rect.width < 2 || rect.height < 2) return;
       var off = pinned ? 0 : sy;
-      var thetaE = Math.sqrt(AREA_MASS * rect.width * rect.height);
-      if (circle) {
-        out.push({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 + off, te: thetaE, pinned: pinned });
-        return;
-      }
-      // Elongated text: n equal point masses along the width; θ_E,each = θ_E/√n since θ_E² ∝ M.
-      var n = Math.max(1, Math.min(4, Math.round(rect.width / MASS_SPACING)));
-      for (var i = 0; i < n; i++) {
-        out.push({
-          x: rect.left + (rect.width * (i + 0.5)) / n,
-          y: rect.top + rect.height / 2 + off,
-          te: thetaE / Math.sqrt(n),
-          pinned: pinned,
-        });
-      }
+      out.push({
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2 + off,
+        te: Math.sqrt(AREA_MASS * rect.width * rect.height),
+        pinned: pinned,
+      });
     }
     function measureLenses(sy) {
       var out = [];
       var photo = document.querySelector(".js-intro-target-photo");
-      var name = document.querySelector(".js-intro-target-name");
-      if (photo) addLens(out, photo.getBoundingClientRect(), sy, inPinned(photo), true);
-      if (name) addLens(out, textBox(name), sy, inPinned(name), false);
-      document.querySelectorAll("main section > h2").forEach(function (h) {
-        addLens(out, textBox(h), sy, inPinned(h), false);
-      });
+      if (photo) addLens(out, photo.getBoundingClientRect(), sy, inPinned(photo));
       pageLenses = out;
       // Intro copies: base geometry at --intro-progress = 0 (only valid before the FLIP starts).
       var ip = document.querySelector(".intro-photo"), inm = document.querySelector(".intro-name");
       var prog = parseFloat(root.style.getPropertyValue("--intro-progress")) || 0;
       if (ip && inm && prog === 0 && root.getAttribute("data-intro-active") === "true") {
         introPhotoBase = { el: ip, rect: ip.getBoundingClientRect() };
-        introNameBase = { el: inm, rect: textBox(inm) };
+        // Intro text line boxes (viewport-fixed) for the intro's own readability mask.
+        introTextRects = [];
+        var rg = document.createRange();
+        [inm, document.querySelector(".intro-tagline")].forEach(function (el) {
+          if (!el) return;
+          rg.selectNodeContents(el);
+          var rs = rg.getClientRects();
+          for (var k = 0; k < rs.length; k++) {
+            introTextRects.push({ x0: rs[k].left, x1: rs[k].right, y0: rs[k].top, y1: rs[k].bottom, pinned: true });
+          }
+        });
       }
     }
     var measureTimer = null;
@@ -403,9 +420,10 @@ const { variant = "ambient" } = Astro.props;
       maskDirty = false;
       lastMaskScroll = sy;
       maskStep.fill(0);
-      if (root.getAttribute("data-intro-active") === "true") { writeMaskImage(); return; } // page text hidden under the intro
-      for (var k = 0; k < textRects.length; k++) {
-        var r = textRects[k], off = r.pinned ? 0 : sy;
+      // While the intro is up, page text is hidden under it: mask the intro's text instead.
+      var rects = root.getAttribute("data-intro-active") === "true" ? introTextRects : textRects;
+      for (var k = 0; k < rects.length; k++) {
+        var r = rects[k], off = r.pinned ? 0 : sy;
         var y0 = r.y0 - off, y1 = r.y1 - off;
         if (y1 < -S || y0 > H + S) continue;
         var c0 = Math.max(0, Math.floor((r.x0 - ox) / S) - 1);
@@ -470,13 +488,17 @@ const { variant = "ambient" } = Astro.props;
       if (te < 4) return null;
       var rin = TAPER_IN * te, rout = TAPER_OUT * te;
       if (x < -rout || x > W + rout || y < -rout || y > H + rout) return null;
-      return { x: x, y: y, te2: te * te, rc2: CORE * CORE * te * te, rin2: rin * rin, rout2: rout * rout, rout: rout, tint: tint };
+      return { x: x, y: y, te: te, te2: te * te, rc2: CORE * CORE * te * te, rin2: rin * rin, rout2: rout * rout, rout: rout, tint: tint };
     }
     function pushLens(x, y, te, tint) {
       var L = makeLens(x, y, te, tint);
       if (L) lenses.push(L);
     }
-    function collectLenses() {
+    function ramp(t, a, b) {
+      var u = Math.min(1, Math.max(0, (t - a) / (b - a)));
+      return u * u * (3 - 2 * u);
+    }
+    function collectLenses(t) {
       lenses.length = 0;
       var sy = window.scrollY;
       var introActive = root.getAttribute("data-intro-active") === "true";
@@ -484,21 +506,16 @@ const { variant = "ambient" } = Astro.props;
       if ((introActive || introFading) && introPhotoBase) {
         // Follow the FLIP analytically from the inline CSS variables (no layout read).
         var prog = parseFloat(root.style.getPropertyValue("--intro-progress")) || 0;
-        [introPhotoBase, introNameBase].forEach(function (b, idx) {
-          if (!b) return;
-          var st = b.el.style;
-          var tx = parseFloat(st.getPropertyValue("--target-x")) || 0;
-          var ty = parseFloat(st.getPropertyValue("--target-y")) || 0;
-          var ts = parseFloat(st.getPropertyValue("--target-scale")) || 1;
-          var sc = 1 + (ts - 1) * prog;
-          var r = b.rect, cx = r.left + r.width / 2 + tx * prog, cy = r.top + r.height / 2 + ty * prog;
-          var te = Math.sqrt(AREA_MASS * r.width * r.height) * sc;
-          if (idx === 0) { pushLens(cx, cy, te, 0); return; }
-          var n = Math.max(1, Math.min(4, Math.round(r.width / MASS_SPACING)));
-          for (var i = 0; i < n; i++) {
-            pushLens(cx + r.width * sc * ((i + 0.5) / n - 0.5), cy, te / Math.sqrt(n), 0);
-          }
-        });
+        var st = introPhotoBase.el.style;
+        var tx = parseFloat(st.getPropertyValue("--target-x")) || 0;
+        var ty = parseFloat(st.getPropertyValue("--target-y")) || 0;
+        var ts = parseFloat(st.getPropertyValue("--target-scale")) || 1;
+        var sc = 1 + (ts - 1) * prog;
+        var r = introPhotoBase.rect;
+        // Mass ramps in with the photo (θ_E ∝ √M), so the ring grows out and settles.
+        var mass = reduceMotion ? 1 : ramp(t, PHOTO_RAMP[0], PHOTO_RAMP[1]);
+        pushLens(r.left + r.width / 2 + tx * prog, r.top + r.height / 2 + ty * prog,
+          Math.sqrt(AREA_MASS * r.width * r.height * mass) * sc, 0);
       } else {
         for (var k = 0; k < pageLenses.length; k++) {
           var L = pageLenses[k];
@@ -517,7 +534,7 @@ const { variant = "ambient" } = Astro.props;
 
     // Accumulate one lens into running β offsets / Jacobian for the cell at (x, y).
     // Writes into acc = [dbx, dby, a11, a22, a12, domK, tint]. Returns nothing.
-    var acc = new Float64Array(7);
+    var acc = new Float64Array(8); // + [7] = θ_E of the dominant lens
     function applyLens(Ls, x, y) {
       var dx = x - Ls.x, dy = y - Ls.y;
       if (dx > Ls.rout || dx < -Ls.rout || dy > Ls.rout || dy < -Ls.rout) return;
@@ -531,26 +548,28 @@ const { variant = "ambient" } = Astro.props;
       acc[2] -= kk * (1 - t2 * dx * dx);
       acc[3] -= kk * (1 - t2 * dy * dy);
       acc[4] += kk * t2 * dx * dy;
-      if (kk > acc[5]) { acc[5] = kk; acc[6] = Ls.tint; }
+      if (kk > acc[5]) { acc[5] = kk; acc[6] = Ls.tint; acc[7] = Ls.te; }
     }
 
     // Per-cell cache of the static lenses' contribution.
     var stDbx = new Float32Array(0), stDby = new Float32Array(0), stA11 = new Float32Array(0);
     var stA22 = new Float32Array(0), stA12 = new Float32Array(0), stK = new Float32Array(0);
-    var stAny = new Uint8Array(0), staticDirty = true;
+    var stAny = new Uint8Array(0), stTe = new Float32Array(0), staticDirty = true;
     function rebuildStatic() {
       var n = cols * rows;
       if (stDbx.length !== n) {
         stDbx = new Float32Array(n); stDby = new Float32Array(n); stA11 = new Float32Array(n);
         stA22 = new Float32Array(n); stA12 = new Float32Array(n); stK = new Float32Array(n); stAny = new Uint8Array(n);
+        stTe = new Float32Array(n);
       }
       for (var r = 0; r < rows; r++) {
         var y = oy + r * S;
         for (var c = 0; c < cols; c++) {
           var x = ox + c * S, i = r * cols + c;
-          acc[0] = 0; acc[1] = 0; acc[2] = 0; acc[3] = 0; acc[4] = 0; acc[5] = 0; acc[6] = 0;
+          acc[0] = 0; acc[1] = 0; acc[2] = 0; acc[3] = 0; acc[4] = 0; acc[5] = 0; acc[6] = 0; acc[7] = 0;
           for (var k = 0; k < lenses.length; k++) applyLens(lenses[k], x, y);
           stDbx[i] = acc[0]; stDby[i] = acc[1]; stA11[i] = acc[2]; stA22[i] = acc[3]; stA12[i] = acc[4]; stK[i] = acc[5];
+          stTe[i] = acc[7];
           stAny[i] = acc[5] > 0 ? 1 : 0;
         }
       }
@@ -558,50 +577,61 @@ const { variant = "ambient" } = Astro.props;
     }
 
     // ---------- Frame ----------
-    var lastT = 0, lastD = NaN;
+    var lastT = 0, lastD = NaN, frameNo = 0;
     function render(t) {
       var dt = lastT ? Math.min(0.05, t - lastT) : 1 / 60;
       lastT = t;
       if (atlasVersion !== palette.version) buildAtlas();
       stepCursor(dt);
-      collectLenses();
+      collectLenses(t);
       if (staticDirty) rebuildStatic();
       var CL = cursorLens;
       var fade = reduceMotion ? 1 : Math.min(1, (t - readyAt) / FADE_IN);
-      var D = dTarget * (reduceMotion ? 1 : 1 + BREATH_AMP * Math.sin((2 * Math.PI * t) / BREATH_PERIOD));
+      var tau = Math.min(1, Math.max(0, (t - readyAt - FORM_DELAY) / FORM_DUR));
+      var growth = reduceMotion ? 1 : 1 - Math.pow(1 - tau, 3);
+      var D = dTarget * growth * (reduceMotion ? 1 : 1 + BREATH_AMP * Math.sin((2 * Math.PI * t) / BREATH_PERIOD));
       var shiftX = reduceMotion ? 0 : DRIFT_X * t, shiftY = reduceMotion ? 0 : DRIFT_Y * t;
       // Drift is applied when sampling, so ρ only changes with D: redeposit when D
       // has moved by > 0.2 % (every ~6 frames at the breathing rate).
       if (!(Math.abs(D - lastD) <= 0.002 * D)) { deposit(D); lastD = D; }
       updateMask();
 
-      // Background layer: repaint only cells whose sprite changed.
+      // Background layer: repaint only cells whose sprite changed. Cells away from
+      // every lens change only through the slow drift (0.075 px/frame), so they are
+      // evaluated on alternate rows per frame; lensed cells and ring cells every frame.
+      frameNo++;
+      var fullRate = tau < 1 || reduceMotion;
       for (var r = 0; r < rows; r++) {
-        var y = oy + r * S;
+        var y = oy + r * S, oddRow = ((r + frameNo) & 1) === 1;
         for (var c = 0; c < cols; c++) {
           var x = ox + c * S, i = r * cols + c;
+          if (oddRow && !fullRate && stAny[i] === 0 && codes[i] >= 0 && codes[i] < 64 &&
+              !(CL && Math.abs(x - CL.x) < CL.rout && Math.abs(y - CL.y) < CL.rout)) continue;
           // Backward ray-trace: β = θ − Σ α_k; A = I − Σ ∂α_k/∂θ (taper derivative neglected).
           // Static lenses come from the per-cell cache; only the cursor is evaluated live.
           var lensed = stAny[i] === 1;
           acc[0] = stDbx[i]; acc[1] = stDby[i]; acc[2] = stA11[i]; acc[3] = stA22[i]; acc[4] = stA12[i];
-          acc[5] = stK[i]; acc[6] = 0;
+          acc[5] = stK[i]; acc[6] = 0; acc[7] = stTe[i];
           if (CL) { var before = acc[5]; applyLens(CL, x, y); if (acc[5] !== before || acc[0] !== stDbx[i]) lensed = true; }
           var bx = x + acc[0], by = y + acc[1];
           var a11 = 1 + acc[2], a22 = 1 + acc[3], a12 = acc[4], tint = acc[6];
           var code = 0, sxA = 0, syA = 0;
           var det = a11 * a22 - a12 * a12, mu = det !== 0 ? 1 / Math.abs(det) : 1e9;
-          if (lensed && mu > MU_RING[0]) {
+          var muMin = Math.max(MU_MIN, acc[7] / (RING_HALF_CELLS * 4 * S));
+          if (lensed && mu > muMin) {
             // Einstein ring: stroke along the stretch direction (eigenvector of A with smaller |λ|).
             var h = 0.5 * (a11 - a22), root2 = Math.sqrt(h * h + a12 * a12), m2 = 0.5 * (a11 + a22);
             var psi = 0.5 * Math.atan2(2 * a12, a11 - a22); // eigenvector angle of λ₊ = m + root
             if (Math.abs(m2 + root2) > Math.abs(m2 - root2)) psi += Math.PI / 2;
             var ang = ((psi % Math.PI) + Math.PI) % Math.PI; // [0, π)
-            var orient = Math.round(ang / (Math.PI / 4)) % 4;
-            var strength = mu > MU_RING[2] ? 2 : mu > MU_RING[1] ? 1 : 0;
-            var col = (tint * 3 + strength) * 4 + orient;
-            code = 64 + col;
-            sxA = col * cell;
-            syA = cell;
+            var orient = Math.round(ang / (Math.PI / N_ORIENT)) % N_ORIENT;
+            // Opacity level from ln μ between MU_MIN and MU_MAX: brightest at θ_E, soft edges.
+            var q = Math.log(mu / muMin) / Math.log(MU_SPAN);
+            var lev = Math.max(0, Math.min(N_LEVEL - 1, (q * N_LEVEL) | 0));
+            var rowW = 1 + tint * N_LEVEL + lev;
+            code = 64 + rowW * N_ORIENT + orient;
+            sxA = orient * cell;
+            syA = rowW * cell;
           } else {
             var level = levelOf(rhoAt(bx + shiftX, by + shiftY));
             if (level) {
@@ -629,15 +659,21 @@ const { variant = "ambient" } = Astro.props;
         if (isIntro && !introActive && !introFading) continue;
         if (!isIntro && introActive) continue;
         view.ctx.clearRect(0, 0, view.canvas.width, view.canvas.height);
-        view.ctx.globalAlpha = fade * (isIntro ? 1 : READ_GAIN);
+        // Intro strength eases to the page's during the FLIP, so the handoff is level.
+        var prog = parseFloat(root.style.getPropertyValue("--intro-progress")) || 0;
+        view.ctx.globalAlpha = fade * (isIntro ? 1 - (1 - READ_GAIN) * prog : READ_GAIN);
         view.ctx.drawImage(bg, 0, 0);
         view.ctx.globalAlpha = 1;
-        if (!isIntro) {
+        // Intro mask fades in with its text and out as the FLIP moves the text away.
+        var maskAlpha = isIntro ? (introActive ? ramp(t, INTRO_MASK_RAMP[0], INTRO_MASK_RAMP[1]) * (1 - prog) : 0) : 1;
+        if (maskAlpha > 0.01) {
           // Mask pixel (c, r) is centred on glyph cell (c, r).
+          view.ctx.globalAlpha = maskAlpha;
           view.ctx.globalCompositeOperation = "destination-out";
           view.ctx.imageSmoothingEnabled = true;
           view.ctx.drawImage(maskCanvas, (ox - S / 2) * dpr, (oy - S / 2) * dpr, cols * S * dpr, rows * S * dpr);
           view.ctx.globalCompositeOperation = "source-over";
+          view.ctx.globalAlpha = 1;
         }
       }
     }
