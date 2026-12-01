@@ -46,30 +46,8 @@ const asset = (path: string) =>
     </script>
   </head>
   <body>
-    <div class="scroll-progress" aria-hidden="true"></div>
     <CursorGlyphField variant="ambient" />
     <slot />
-
-    {/* Reading progress bar — rAF-throttled scroll progress into --scroll-progress. */}
-    <script is:inline>
-      (function () {
-        var html = document.documentElement;
-        var raf = null;
-        function update() {
-          raf = null;
-          var max = html.scrollHeight - window.innerHeight;
-          var p = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
-          html.style.setProperty("--scroll-progress", p.toFixed(4));
-        }
-        function onScroll() {
-          if (raf !== null) return;
-          raf = requestAnimationFrame(update);
-        }
-        window.addEventListener("scroll", onScroll, { passive: true });
-        window.addEventListener("resize", onScroll, { passive: true });
-        update();
-      })();
-    </script>
 
     {/* Scroll-reveal observer — adds .is-visible to .reveal elements on first
         intersection. Reduced-motion users skip observation and see final state. */}

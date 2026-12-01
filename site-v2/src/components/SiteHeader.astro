@@ -69,12 +69,6 @@ const taglineHtml = tagline
                 data-nav-indicator
                 class="inline-block h-px w-6 bg-border-strong transition-all duration-300 group-hover:w-10 group-hover:bg-fg"
               ></span>
-              <span
-                data-nav-index
-                class="tabular-nums text-[0.65rem] text-fg-subtle/70 transition-colors duration-200"
-              >
-                {String(idx + 1).padStart(2, "0")}
-              </span>
               <span data-nav-label>{item.label}</span>
             </a>
           </li>
@@ -88,10 +82,8 @@ const taglineHtml = tagline
       href={cvUrl}
       target="_blank"
       rel="noopener noreferrer"
-      class="load-fade-up group inline-flex items-center gap-2.5 rounded-full border border-border-strong bg-bg-elevated/80 px-4 py-2
-             font-mono text-xs uppercase tracking-[0.14em] text-fg
-             hover:border-accent/60 hover:bg-accent-soft hover:text-accent
-             transition-all duration-200"
+      class="load-fade-up group inline-flex items-center gap-2 font-mono text-xs uppercase tracking-[0.14em] text-fg
+             hover:text-accent transition-colors duration-200"
       style="--i: 8"
     >
       <span>View CV</span>
@@ -149,17 +141,12 @@ const taglineHtml = tagline
       for (const [sid, link] of byId) {
         const active = sid === id;
         const label = link.querySelector<HTMLElement>("[data-nav-label]");
-        const index = link.querySelector<HTMLElement>("[data-nav-index]");
         const indicator = link.querySelector<HTMLElement>("[data-nav-indicator]");
         link.classList.toggle("text-fg", active);
         link.classList.toggle("text-fg-subtle", !active);
         if (label) {
           label.classList.toggle("text-fg", active);
           label.classList.toggle("font-medium", active);
-        }
-        if (index) {
-          index.classList.toggle("text-accent", active);
-          index.classList.toggle("text-fg-subtle/70", !active);
         }
         if (indicator) {
           indicator.classList.toggle("w-12", active);
@@ -171,10 +158,7 @@ const taglineHtml = tagline
 
       for (const [sid, pill] of mobileById) {
         const active = sid === id;
-        pill.classList.toggle("bg-accent-soft", active);
-        pill.classList.toggle("border-accent/40", active);
         pill.classList.toggle("text-accent", active);
-        pill.classList.toggle("border-transparent", !active);
         pill.classList.toggle("text-fg-muted", !active);
         if (active && pill.offsetParent !== null) {
           pill.scrollIntoView({
