@@ -1,0 +1,95 @@
+---
+interface Props {
+  name: string;
+  url?: string;
+  description: string;
+  language?: string | null;
+  badge?: string;
+  stars?: number;
+}
+
+const { name, url, description, language, badge, stars } = Astro.props;
+const isLinked = Boolean(url);
+const isPrivate = Boolean(badge);
+
+const rowClasses = [
+  "group block border-t border-border py-5 -mx-4 px-4 rounded-xl",
+  "transition-all duration-200",
+  "md:group-hover/list:opacity-60 md:hover:opacity-100!",
+  isLinked
+    ? "hover:bg-surface-hover"
+    : "hover:bg-surface-hover/60",
+].join(" ");
+---
+
+{isLinked ? (
+  <a
+    href={url}
+    target="_blank"
+    rel="noopener noreferrer"
+    class={rowClasses}
+  >
+    <div class="flex flex-wrap justify-between items-baseline gap-x-4 gap-y-1.5 mb-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <h3 class="font-serif font-medium text-lg md:text-[1.18rem] text-fg tracking-[-0.01em] transition-colors duration-200 group-hover:text-accent">
+          {name}
+        </h3>
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.75"
+          class="w-3.5 h-3.5 shrink-0 text-fg-subtle transition-all duration-200 group-hover:text-accent motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5"
+          aria-hidden="true"
+        >
+          <path d="M7 17L17 7M17 7H8M17 7V16" />
+        </svg>
+      </div>
+
+      <div class="flex items-center gap-2.5 font-mono text-[0.72rem] tabular-nums text-fg-subtle whitespace-nowrap">
+        <span class="inline-flex items-center gap-1.5">
+          {isPrivate && (
+            <span class="w-1.5 h-1.5 rounded-full bg-accent/80" aria-hidden="true"></span>
+          )}
+          <span>{badge ?? language ?? "—"}</span>
+        </span>
+        {stars ? (
+          <span class="inline-flex items-center gap-1">
+            <span aria-hidden="true">·</span>
+            <span>{stars}★</span>
+          </span>
+        ) : null}
+      </div>
+    </div>
+    <p class="text-fg-muted text-[0.9rem] leading-relaxed">
+      {description}
+    </p>
+  </a>
+) : (
+  <div class={rowClasses}>
+    <div class="flex flex-wrap justify-between items-baseline gap-x-4 gap-y-1.5 mb-2">
+      <h3 class="font-serif font-medium text-lg md:text-[1.18rem] text-fg tracking-[-0.01em]">
+        {name}
+      </h3>
+
+      <div class="flex items-center gap-2.5 font-mono text-[0.72rem] tabular-nums text-fg-subtle whitespace-nowrap">
+        <span class="inline-flex items-center gap-1.5">
+          {isPrivate && (
+            <span class="w-1.5 h-1.5 rounded-full bg-accent/80" aria-hidden="true"></span>
+          )}
+          <span>{badge ?? language ?? "—"}</span>
+        </span>
+        {stars ? (
+          <span class="inline-flex items-center gap-1">
+            <span aria-hidden="true">·</span>
+            <span>{stars}★</span>
+          </span>
+        ) : null}
+      </div>
+    </div>
+    <p class="text-fg-muted text-[0.9rem] leading-relaxed">
+      {description}
+    </p>
+  </div>
+)}

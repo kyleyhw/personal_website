@@ -3,29 +3,67 @@
 
 <button
   id="theme-toggle"
-  class="font-mono text-xs uppercase tracking-[0.12em] text-fg-muted hover:text-accent transition-colors cursor-pointer"
+  type="button"
+  class="group inline-flex items-center gap-1.5 rounded-full border border-transparent px-2.5 py-1
+         font-mono text-[0.7rem] uppercase tracking-[0.14em] text-fg-muted
+         hover:border-border hover:bg-bg-elevated/70 hover:text-accent
+         transition-all duration-200 cursor-pointer"
   aria-label="Toggle color theme"
 >
-  <span data-theme-label>—</span>
+  <svg
+    data-icon-sun
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.75"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    class="hidden w-3.5 h-3.5"
+    aria-hidden="true"
+  >
+    <circle cx="12" cy="12" r="4"></circle>
+    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+  </svg>
+  <svg
+    data-icon-moon
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.75"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    class="hidden w-3.5 h-3.5"
+    aria-hidden="true"
+  >
+    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+  </svg>
+  <span data-theme-label>Theme</span>
 </button>
 
 <script is:inline>
   (function () {
-    const btn = document.getElementById("theme-toggle");
+    var btn = document.getElementById("theme-toggle");
     if (!btn) return;
-    const label = btn.querySelector("[data-theme-label]");
+    var label = btn.querySelector("[data-theme-label]");
+    var sun = btn.querySelector("[data-icon-sun]");
+    var moon = btn.querySelector("[data-icon-moon]");
 
-    const render = () => {
-      const current =
+    var render = function () {
+      var current =
         document.documentElement.getAttribute("data-theme") || "light";
-      if (label) label.textContent = current === "dark" ? "Light" : "Dark";
+      var isDark = current === "dark";
+      if (label) label.textContent = isDark ? "Light" : "Dark";
+      if (sun) sun.classList.toggle("hidden", !isDark);
+      if (moon) moon.classList.toggle("hidden", isDark);
     };
     render();
 
-    btn.addEventListener("click", () => {
-      const current =
+    btn.addEventListener("click", function () {
+      var current =
         document.documentElement.getAttribute("data-theme") || "light";
-      const next = current === "dark" ? "light" : "dark";
+      var next = current === "dark" ? "light" : "dark";
       document.documentElement.setAttribute("data-theme", next);
       try {
         localStorage.setItem("theme", next);

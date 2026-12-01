@@ -1,0 +1,412 @@
+---
+/* ============================================================
+   CursorGlyphField — subtle, high-DPI canvas field of tiny
+   monospace ASCII/typographic glyphs that softly illuminate
+   around the cursor with an understated warm accent glow.
+
+   Two intensity variants:
+   - "intro":   rendered behind the full-viewport IntroHero stack
+                (slightly richer presence on the open canvas).
+   - "ambient": rendered fixed behind the main page content
+                (ultra-subtle so long-form reading stays crisp).
+
+   Only the active canvas animates at any given time; when
+   IntroHero tears down, the ambient layer seamlessly picks up
+   the same cursor coordinates. Respects prefers-reduced-motion
+   and automatically adapts to light/dark theme switches.
+   ============================================================ */
+interface Props {
+  variant?: "intro" | "ambient";
+}
+
+const { variant = "ambient" } = Astro.props;
+---
+
+<canvas
+  data-glyph-field={variant}
+  aria-hidden="true"
+  class:list={[
+    "glyph-field-canvas pointer-events-none select-none",
+    variant === "intro" ? "absolute inset-0 z-0" : "fixed inset-0 z-0",
+  ]}
+></canvas>
+
+<script is:inline>
+  (function () {
+    // Initialize the shared glyph engine only once even if multiple
+    // <CursorGlyphField /> instances exist on the page.
+    if (window.__glyphFieldBooted) return;
+    window.__glyphFieldBooted = true;
+
+    var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    // Ordered ASCII/micro-glyph ramp from calmest rest dot to
+    // subtly energized crosshair near the pointer (no jittery symbols).
+    var GLYPHS = ["·", "·", "·", ".", ":", "+", "×"];
+
+    // Shared pointer state across intro -> ambient handoff so
+    // the glow never snaps when the intro overlay fades out.
+    var pointer = {
+      x: -9999,
+      y: -9999,
+      sx: -9999,
+      sy: -9999,
+      active: false,
+      lastMove: 0,
+    };
+
+    window.addEventListener(
+      "pointermove",
+      function (e) {
+        pointer.x = e.clientX;
+        pointer.y = e.clientY;
+        if (!pointer.active) {
+          pointer.sx = e.clientX;
+          pointer.sy = e.clientY;
+        }
+        pointer.active = true;
+        pointer.lastMove = performance.now();
+      },
+      { passive: true },
+    );
+
+    window.addEventListener(
+      "pointerleave",
+      function () {
+        pointer.active = false;
+      },
+      { passive: true },
+    );
+
+    window.addEventListener(
+      "blur",
+      function () {
+        pointer.active = false;
+      },
+      { passive: true },
+    );
+
+    function parseHex(hex) {
+      var h = (hex || "").trim().replace("#", "");
+      if (h.length === 3) {
+        h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+      }
+      var n = parseInt(h, 16);
+      if (isNaN(n)) return { r: 234, g: 88, b: 12 };
+      return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+    }
+
+    function readPalette() {
+      var style = getComputedStyle(document.documentElement);
+      var isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      return {
+        isDark: isDark,
+        fg: parseHex(style.getPropertyValue("--fg") || (isDark ? "#FAFAFA" : "#0A0A0A")),
+        muted: parseHex(
+          style.getPropertyValue("--fg-subtle") || (isDark ? "#52525B" : "#A1A1AA"),
+        ),
+        accent: parseHex(
+          style.getPropertyValue("--accent") || (isDark ? "#FF6A2C" : "#EA580C"),
+        ),
+      };
+    }
+
+    var palette = readPalette();
+    var themeObserver = new MutationObserver(function () {
+      palette = readPalette();
+      if (reduceMotion) drawStaticAll();
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+
+    function createField(canvas, variant) {
+      var ctx = canvas.getContext("2d", { alpha: true });
+      if (!ctx) return null;
+
+      var isIntro = variant === "intro";
+      var spacing = isIntro ? 34 : 38;
+      var radius = isIntro ? 185 : 155;
+      var width = 0;
+      var height = 0;
+      var cols = 0;
+      var rows = 0;
+      var offsetX = 0;
+      var offsetY = 0;
+      var energy = new Float32Array(0);
+      var seeds = new Float32Array(0);
+
+      function resize() {
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        canvas.style.width = width + "px";
+        canvas.style.height = height + "px";
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        cols = Math.ceil(width / spacing) + 1;
+        rows = Math.ceil(height / spacing) + 1;
+        offsetX = (width - (cols - 1) * spacing) * 0.5;
+        offsetY = (height - (rows - 1) * spacing) * 0.5;
+
+        var total = cols * rows;
+        energy = new Float32Array(total);
+        seeds = new Float32Array(total);
+        for (var i = 0; i < total; i++) {
+          // Deterministic hash-like seed per cell for gentle variation.
+          var s = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
+          seeds[i] = s - Math.floor(s);
+        }
+      }
+
+      resize();
+
+      function render(now, staticOnly) {
+        ctx.clearRect(0, 0, width, height);
+
+        var t = now * 0.0005;
+        var dark = palette.isDark;
+        var baseAlpha = isIntro ? (dark ? 0.095 : 0.085) : dark ? 0.055 : 0.048;
+        var maxBoost = isIntro ? (dark ? 0.44 : 0.36) : dark ? 0.24 : 0.20;
+        var haloAlpha = isIntro ? (dark ? 0.048 : 0.032) : dark ? 0.026 : 0.018;
+
+        // Soft ambient radial glow centered on the smoothed pointer.
+        if (!staticOnly && pointer.sx > -500 && pointer.sy > -500) {
+          var idleFade = pointer.active
+            ? 1
+            : Math.max(0, 1 - (now - pointer.lastMove) / 900);
+          if (idleFade > 0.01) {
+            var grad = ctx.createRadialGradient(
+              pointer.sx,
+              pointer.sy,
+              0,
+              pointer.sx,
+              pointer.sy,
+              radius * 1.15,
+            );
+            grad.addColorStop(
+              0,
+              "rgba(" +
+                palette.accent.r +
+                "," +
+                palette.accent.g +
+                "," +
+                palette.accent.b +
+                "," +
+                (haloAlpha * idleFade).toFixed(4) +
+                ")",
+            );
+            grad.addColorStop(
+              0.55,
+              "rgba(" +
+                palette.accent.r +
+                "," +
+                palette.accent.g +
+                "," +
+                palette.accent.b +
+                "," +
+                (haloAlpha * 0.25 * idleFade).toFixed(4) +
+                ")",
+            );
+            grad.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = grad;
+            ctx.fillRect(
+              pointer.sx - radius * 1.2,
+              pointer.sy - radius * 1.2,
+              radius * 2.4,
+              radius * 2.4,
+            );
+          }
+        }
+
+        ctx.font =
+          (isIntro ? "11px" : "10.5px") +
+          ' "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        var baseColorStr =
+          "rgba(" +
+          palette.fg.r +
+          "," +
+          palette.fg.g +
+          "," +
+          palette.fg.b +
+          "," +
+          baseAlpha.toFixed(3) +
+          ")";
+
+        var r2 = radius * radius;
+        var invRadius = 1 / radius;
+
+        // Pass 1: calm resting glyphs (batched with a single fillStyle).
+        ctx.fillStyle = baseColorStr;
+        var energized = [];
+
+        for (var row = 0; row < rows; row++) {
+          var cy = offsetY + row * spacing;
+          for (var col = 0; col < cols; col++) {
+            var idx = row * cols + col;
+            var cx = offsetX + col * spacing;
+
+            var targetE = 0;
+            if (!staticOnly && pointer.active) {
+              var dx = cx - pointer.sx;
+              var dy = cy - pointer.sy;
+              var d2 = dx * dx + dy * dy;
+              if (d2 < r2) {
+                var d = Math.sqrt(d2) * invRadius;
+                // Smooth cubic falloff from pointer center.
+                var f = 1 - d;
+                targetE = f * f * (3 - 2 * f);
+              }
+            }
+
+            // Smooth attack, velvety trailing decay.
+            var cur = energy[idx];
+            if (targetE > cur) {
+              cur += (targetE - cur) * 0.28;
+            } else {
+              cur *= 0.92;
+              if (cur < 0.004) cur = 0;
+            }
+            energy[idx] = cur;
+
+            // Gentle ambient wave for subtle life even away from pointer.
+            var seed = seeds[idx];
+            if (cur > 0.02) {
+              energized.push(idx, cx, cy, cur);
+            } else {
+              var wave = staticOnly
+                ? 0
+                : Math.sin(col * 0.35 + row * 0.22 + t + seed * 6.283);
+              var restGlyph = wave > 0.86 && seed > 0.65 ? "+" : "·";
+              ctx.fillText(restGlyph, cx, cy);
+            }
+          }
+        }
+
+        // Pass 2: energized glyphs around the cursor with smooth color interpolation
+        // from neutral ink toward warm --accent and stepped ASCII glyph density.
+        for (var k = 0; k < energized.length; k += 4) {
+          var eIdx = energized[k];
+          var ex = energized[k + 1];
+          var ey = energized[k + 2];
+          var eVal = energized[k + 3];
+          var eSeed = seeds[eIdx];
+
+          // Smooth color blend: neutral ink -> quiet warm accent as energy rises.
+          var tint = Math.min(0.9, eVal * 1.05);
+          var cr = Math.round(palette.fg.r + (palette.accent.r - palette.fg.r) * tint);
+          var cg = Math.round(palette.fg.g + (palette.accent.g - palette.fg.g) * tint);
+          var cb = Math.round(palette.fg.b + (palette.accent.b - palette.fg.b) * tint);
+          var alpha = Math.min(0.72, baseAlpha + eVal * maxBoost);
+
+          // Deterministic step through ASCII glyph ramp (no nervous flickering).
+          var gNorm = Math.max(0, Math.min(0.999, eVal * 0.9 + eSeed * 0.14));
+          var glyph = GLYPHS[Math.floor(gNorm * GLYPHS.length)];
+
+          ctx.fillStyle = "rgba(" + cr + "," + cg + "," + cb + "," + alpha.toFixed(3) + ")";
+          ctx.fillText(glyph, ex, ey);
+        }
+      }
+
+      return {
+        canvas: canvas,
+        variant: variant,
+        resize: resize,
+        render: render,
+      };
+    }
+
+    var fields = [];
+    function initFields() {
+      var canvases = document.querySelectorAll("canvas[data-glyph-field]");
+      canvases.forEach(function (c) {
+        if (c.__glyphBound) return;
+        c.__glyphBound = true;
+        var f = createField(c, c.getAttribute("data-glyph-field") || "ambient");
+        if (f) fields.push(f);
+      });
+    }
+
+    function drawStaticAll() {
+      fields.forEach(function (f) {
+        if (f.canvas.isConnected) f.render(0, true);
+      });
+    }
+
+    var resizeTimer = null;
+    window.addEventListener(
+      "resize",
+      function () {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(function () {
+          fields.forEach(function (f) {
+            if (f.canvas.isConnected) f.resize();
+          });
+          if (reduceMotion) drawStaticAll();
+        }, 120);
+      },
+      { passive: true },
+    );
+
+    function start() {
+      initFields();
+      if (fields.length === 0) return;
+
+      if (reduceMotion) {
+        drawStaticAll();
+        return;
+      }
+
+      var rafId = null;
+      function frame(now) {
+        rafId = null;
+        if (document.hidden) return;
+
+        // Smooth pointer interpolation for fluid glow glide.
+        if (pointer.active) {
+          pointer.sx += (pointer.x - pointer.sx) * 0.18;
+          pointer.sy += (pointer.y - pointer.sy) * 0.18;
+        }
+
+        var introActive =
+          document.documentElement.getAttribute("data-intro-active") === "true";
+
+        for (var i = 0; i < fields.length; i++) {
+          var f = fields[i];
+          if (!f.canvas.isConnected) continue;
+          // Only render the layer currently visible to avoid duplicate work.
+          if (f.variant === "intro" && !introActive) {
+            // Keep drawing while fading out so it doesn't freeze mid-fade.
+            if (document.documentElement.getAttribute("data-intro-fading") !== "true") {
+              continue;
+            }
+          }
+          if (f.variant === "ambient" && introActive) continue;
+          f.render(now, false);
+        }
+
+        rafId = requestAnimationFrame(frame);
+      }
+
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden && rafId === null) {
+          rafId = requestAnimationFrame(frame);
+        }
+      });
+
+      rafId = requestAnimationFrame(frame);
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", start);
+    } else {
+      start();
+    }
+  })();
+</script>

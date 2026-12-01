@@ -2,6 +2,11 @@
 import Socials from "./Socials.astro";
 import ThemeToggle from "./ThemeToggle.astro";
 
+interface NavItem {
+  id: string;
+  label: string;
+}
+
 interface Props {
   name: string;
   tagline: string;
@@ -10,21 +15,11 @@ interface Props {
   linkedin: string;
   cvUrl: string;
   profileSrc?: string;
+  navItems: NavItem[];
 }
 
-const { name, tagline, email, github, linkedin, cvUrl, profileSrc } = Astro.props;
-
-const navItems = [
-  { id: "about", label: "About" },
-  { id: "education", label: "Education" },
-  { id: "experience", label: "Research Experience" },
-  { id: "projects", label: "Featured Repos" },
-  { id: "awards", label: "Honours, Awards and Scholarships" },
-  { id: "courses", label: "Selected Courses" },
-  { id: "skills", label: "Skills" },
-  { id: "personal", label: "Personal" },
-  { id: "climbing", label: "Climbing" },
-];
+const { name, tagline, email, github, linkedin, cvUrl, profileSrc, navItems } =
+  Astro.props;
 
 // Build the word-staggered tagline as an HTML string. Each word becomes an
 // inline-block span with a --i custom property that drives its staggered
@@ -37,7 +32,7 @@ const taglineHtml = tagline
 ---
 
 <header
-  class="js-intro-sidebar lg:sticky lg:top-0 lg:h-screen lg:max-h-screen lg:py-24 lg:flex lg:flex-col lg:justify-between py-12"
+  class="js-intro-sidebar lg:sticky lg:top-0 lg:h-screen lg:max-h-screen lg:py-20 lg:flex lg:flex-col lg:justify-between py-10"
 >
   <div>
     {profileSrc && (
@@ -46,7 +41,7 @@ const taglineHtml = tagline
         alt={name}
         width="96"
         height="96"
-        class="js-intro-target-photo blur-in w-24 h-24 rounded-full object-cover mb-8 ring-1 ring-fg-subtle/30"
+        class="js-intro-target-photo blur-in w-24 h-24 rounded-full object-cover mb-7 ring-1 ring-border-strong shadow-sm"
       />
     )}
 
@@ -57,23 +52,29 @@ const taglineHtml = tagline
       {name}
     </h1>
     <p
-      class="js-intro-target-tagline font-serif italic text-lg text-fg-muted mb-12 max-w-xs"
+      class="js-intro-target-tagline font-serif italic text-[1.0625rem] leading-snug text-fg-muted mb-9 max-w-xs"
       set:html={taglineHtml}
     />
 
     <nav aria-label="Section navigation" class="hidden lg:block">
-      <ul class="space-y-3">
+      <ul class="space-y-2.5">
         {navItems.map((item, idx) => (
-          <li class="load-fade-up" style={`--i: ${4 + idx}`}>
+          <li class="load-fade-up" style={`--i: ${3 + idx * 0.6}`}>
             <a
               href={`#${item.id}`}
               data-nav-link={item.id}
-              class="group inline-flex items-center gap-4 font-mono text-xs uppercase tracking-[0.14em] text-fg-subtle hover:text-fg transition-colors duration-200"
+              class="group inline-flex items-center gap-3.5 py-0.5 font-mono text-[0.72rem] uppercase tracking-[0.14em] text-fg-subtle hover:text-fg transition-colors duration-200"
             >
               <span
                 data-nav-indicator
-                class="inline-block h-px w-8 bg-fg-subtle/50 transition-all duration-300 group-hover:w-12 group-hover:bg-fg"
+                class="inline-block h-px w-6 bg-border-strong transition-all duration-300 group-hover:w-10 group-hover:bg-fg"
               ></span>
+              <span
+                data-nav-index
+                class="tabular-nums text-[0.65rem] text-fg-subtle/70 transition-colors duration-200"
+              >
+                {String(idx + 1).padStart(2, "0")}
+              </span>
               <span data-nav-label>{item.label}</span>
             </a>
           </li>
@@ -82,21 +83,31 @@ const taglineHtml = tagline
     </nav>
   </div>
 
-  <div class="mt-12 lg:mt-0 space-y-6">
+  <div class="mt-8 lg:mt-0 space-y-5 pt-6 lg:border-t lg:border-border">
     <a
       href={cvUrl}
       target="_blank"
       rel="noopener noreferrer"
-      class="load-fade-up inline-flex items-center gap-2 font-mono text-xs uppercase tracking-[0.14em] text-fg hover:text-accent transition-colors duration-200"
+      class="load-fade-up group inline-flex items-center gap-2.5 rounded-full border border-border-strong bg-bg-elevated/80 px-4 py-2
+             font-mono text-xs uppercase tracking-[0.14em] text-fg
+             hover:border-accent/60 hover:bg-accent-soft hover:text-accent
+             transition-all duration-200"
       style="--i: 8"
     >
-      View CV
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3 h-3">
+      <span>View CV</span>
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        class="w-3.5 h-3.5 transition-transform duration-200 motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5"
+      >
         <path d="M7 17L17 7M17 7H8M17 7V16" />
       </svg>
     </a>
 
-    <div class="load-fade-up flex items-center justify-between" style="--i: 9">
+    <div class="load-fade-up flex items-center justify-between gap-4" style="--i: 9">
       <Socials email={email} github={github} linkedin={linkedin} />
       <ThemeToggle />
     </div>
@@ -106,19 +117,24 @@ const taglineHtml = tagline
 <script>
   // Active-nav state: on every scroll (rAF-throttled) compute which section
   // is "active" by picking the last one whose top has crossed an activation
-  // line at 30% of the viewport height. If no section has crossed yet
-  // (scrolled above everything), default to the first. This is robust at
-  // every scroll position, including above the first section and below
-  // the last — a pure IntersectionObserver approach drops state in those
-  // bands because no intersection events fire there.
+  // line at 30% of the viewport height. Updates both desktop sidebar links
+  // and mobile sticky strip pills simultaneously.
   (() => {
-    const links = Array.from(
+    const desktopLinks = Array.from(
       document.querySelectorAll<HTMLAnchorElement>("[data-nav-link]"),
     );
-    if (links.length === 0) return;
+    const mobileLinks = Array.from(
+      document.querySelectorAll<HTMLAnchorElement>("[data-mobile-nav-link]"),
+    );
+    if (desktopLinks.length === 0 && mobileLinks.length === 0) return;
 
-    const byId = new Map(links.map((l) => [l.dataset.navLink!, l]));
-    const orderedIds = Array.from(byId.keys());
+    const byId = new Map(desktopLinks.map((l) => [l.dataset.navLink!, l]));
+    const mobileById = new Map(
+      mobileLinks.map((l) => [l.dataset.mobileNavLink!, l]),
+    );
+    const orderedIds = Array.from(
+      byId.size > 0 ? byId.keys() : mobileById.keys(),
+    );
     const sections = orderedIds
       .map((id) => document.getElementById(id))
       .filter((s): s is HTMLElement => s !== null);
@@ -129,34 +145,55 @@ const taglineHtml = tagline
     const setActive = (id: string) => {
       if (id === currentActive) return;
       currentActive = id;
+
       for (const [sid, link] of byId) {
         const active = sid === id;
         const label = link.querySelector<HTMLElement>("[data-nav-label]");
+        const index = link.querySelector<HTMLElement>("[data-nav-index]");
         const indicator = link.querySelector<HTMLElement>("[data-nav-indicator]");
         link.classList.toggle("text-fg", active);
         link.classList.toggle("text-fg-subtle", !active);
         if (label) {
-          label.classList.toggle("text-accent", active);
+          label.classList.toggle("text-fg", active);
+          label.classList.toggle("font-medium", active);
+        }
+        if (index) {
+          index.classList.toggle("text-accent", active);
+          index.classList.toggle("text-fg-subtle/70", !active);
         }
         if (indicator) {
-          indicator.classList.toggle("w-16", active);
+          indicator.classList.toggle("w-12", active);
           indicator.classList.toggle("bg-accent", active);
-          indicator.classList.toggle("w-8", !active);
-          indicator.classList.toggle("bg-fg-subtle/50", !active);
+          indicator.classList.toggle("w-6", !active);
+          indicator.classList.toggle("bg-border-strong", !active);
+        }
+      }
+
+      for (const [sid, pill] of mobileById) {
+        const active = sid === id;
+        pill.classList.toggle("bg-accent-soft", active);
+        pill.classList.toggle("border-accent/40", active);
+        pill.classList.toggle("text-accent", active);
+        pill.classList.toggle("border-transparent", !active);
+        pill.classList.toggle("text-fg-muted", !active);
+        if (active && pill.offsetParent !== null) {
+          pill.scrollIntoView({
+            behavior: "smooth",
+            block: "nearest",
+            inline: "center",
+          });
         }
       }
     };
 
     const compute = () => {
       const activationY = window.innerHeight * 0.3;
-      // Walk from first to last: last section whose top <= activationY wins.
-      // If no section has crossed, fall back to the first section.
       let activeId = sections[0].id;
       for (const section of sections) {
         if (section.getBoundingClientRect().top <= activationY) {
           activeId = section.id;
         } else {
-          break; // sections are in document order; once one hasn't crossed, the rest haven't.
+          break;
         }
       }
       setActive(activeId);
