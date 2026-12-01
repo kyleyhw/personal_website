@@ -29,10 +29,11 @@ import CursorGlyphField from "./CursorGlyphField.astro";
    ============================================================ */
 interface Props {
   name: string;
+  tagline: string;
   profileSrc: string;
 }
 
-const { name, profileSrc } = Astro.props;
+const { name, tagline, profileSrc } = Astro.props;
 ---
 
 {/* FOUC-safe pre-paint skip detection. Sets a flag on <html>
@@ -58,9 +59,12 @@ const { name, profileSrc } = Astro.props;
 <div id="intro-overlay" data-intro-overlay aria-hidden="true">
   <CursorGlyphField variant="intro" />
   <div class="intro-stack z-10">
-    <img class="intro-photo intro-fade-in serif-display" src={profileSrc} alt="" width="96" height="96" />
-    <h1 class="intro-name intro-fade-in serif-display" style="--i: 1">{name}</h1>
-    <div class="intro-cue intro-fade-in" style="--i: 3" aria-hidden="true">
+    {/* Timeline (delays from load) matches the background's structure
+        formation and lens-mass ramps in CursorGlyphField. */}
+    <img class="intro-photo intro-fade-in serif-display" style="--d: 500ms" src={profileSrc} alt="" width="96" height="96" />
+    <h1 class="intro-name intro-fade-in serif-display" style="--d: 1000ms">{name}</h1>
+    <p class="intro-tagline intro-fade-in" style="--d: 1400ms">{tagline}</p>
+    <div class="intro-cue" aria-hidden="true">
       <span class="intro-cue-label">Scroll</span>
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
         <path d="M12 4V20M12 20L6 14M12 20L18 14" />

@@ -6,7 +6,7 @@ Static [Astro](https://astro.build) site with Markdown content collections,
 tokenised [Tailwind v4](https://tailwindcss.com) design system (warm light
 palette + dark mode toggle), Fraunces / JetBrains Mono typography, an
 animated glyph background showing a Zel'dovich cosmic web lensed by
-the cursor and page elements, and
+the cursor and the profile photo, and
 build-time syncs for GitHub project metadata and the latest CV PDF. Deployed to GitHub Pages via a workflow that
 fires on every push to `master`.
 
