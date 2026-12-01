@@ -3,10 +3,10 @@
 `src/components/CursorGlyphField.astro` draws a slowly evolving 2-D
 **cosmic web** — voids, filaments and nodes — as monospace glyph density
 behind the page. The web is generated with the **Zel'dovich
-approximation** from a random Gaussian density field. The cursor and
-the profile photo act as **point-mass gravitational lenses**: the web
-bends around them and circular Einstein rings form at their Einstein
-radii. On load the web condenses out of a uniform lattice while the
+approximation** from a random Gaussian density field. The cursor (with a
+short trail) and the profile photo act as **point-mass gravitational
+lenses** with circular Einstein rings; the name and section headings
+are **extended lenses** whose mass follows their letterforms. On load the web condenses out of a uniform lattice while the
 photo fades in and acquires its ring (see [Opening sequence](#opening-sequence)).
 A readability mask fades the glyphs wherever text sits on top of them.
 
@@ -187,16 +187,59 @@ whisker plots used to display weak-lensing shear. Whiskers are drawn as
 line segments rather than font glyphs because a monospace `/` is far
 steeper than 45°.
 
-Only circular page elements are lenses. A single point mass is
-spherically symmetric and gives a circular ring; chains of masses along
-text (tried earlier) merge into elongated critical curves that read as
-asymmetric clutter.
+**Point lenses draw exact circles.** For the softened point mass the
+tangential critical curve is $\alpha(r)/r = 1$, i.e.
+$r = \sqrt{\theta_E^2 - r_c^2}$, so the cursor's and photo's rings are
+stroked analytically as true circles (canvas arcs) with a whisker-length
+dash pattern, plus two faint rows at $\pm0.55\,S$ standing in for the
+magnification fall-off. Snapping a ring to the glyph grid made it
+visibly polygonal; the grid-sampled whiskers above are used only for
+text lenses, whose critical curves have no closed form. (The circle
+ignores perturbation by neighbouring lenses — a small error, since the
+photo and name are well separated relative to their Einstein radii.)
+
+### Text lenses
+
+The name and section headings are extended lenses whose surface mass
+density follows their rendered ink. Each element is rasterised with its
+computed font at about five samples per em; every ink pixel of coverage
+$c_p$ becomes a softened point mass, and the deflection is the
+discretised thin-lens integral
+
+$$
+\boldsymbol\alpha(\boldsymbol\theta)
+= \frac1\pi\int \kappa(\boldsymbol\theta')\,\frac{\boldsymbol\theta - \boldsymbol\theta'}{|\boldsymbol\theta - \boldsymbol\theta'|^2}\,d^2\theta'
+\;\approx\; \sum_p \theta_{E,p}^2\,\frac{\boldsymbol\theta - \boldsymbol\theta_p}{|\boldsymbol\theta - \boldsymbol\theta_p|^2 + h_m^2}.
+$$
+
+For a line of length $\ell$ with total mass $\Theta^2 = \sum_p\theta_{E,p}^2$
+the perpendicular deflection near its middle is $\alpha \approx \pi\Theta^2/\ell$,
+and the tangential critical curve sits where $\alpha = d$. The mass is
+set so that $d = h/2 + 14\,\text{px} + 0.6h$ (just outside the readability
+mask), i.e. $\Theta^2 = d\,\ell/\pi$, distributed over the ink in
+proportion to coverage. The resulting critical curve follows the word:
+a rounded envelope that bulges at ascenders and descenders.
+
+Each text lens's deflection and Jacobian are precomputed once on a
+6 px grid in the element's own coordinates (time-sliced, ≤ 4 ms per
+frame) and bilinearly sampled whenever the static lens field is rebuilt.
+During the intro FLIP the name scales by $s$; since mass scales with
+area and the kernel with 1/distance, $\boldsymbol\alpha \to s\,\boldsymbol\alpha(\boldsymbol\theta/s)$
+and $\partial\boldsymbol\alpha$ is scale-invariant.
+
+### Cursor trail
+
+Every 50 ms of motion (if the cursor has moved > 8 px) a ghost point
+mass is dropped at its position; up to six ghosts persist with mass
+$m\,e^{-\text{age}/0.25\,\mathrm s}$. They deflect the web like the
+cursor and draw single faint rings whose radius ($\propto\sqrt m$) and
+opacity shrink with age — a tapering, comet-like wake.
 
 ### Masses
 
 | Lens | $\theta_E$ | Notes |
 |---|---|---|
-| Cursor | $64\sqrt{m(t)}$ px | Orange ring. $m$ rises to 1 with time constant 0.12 s while the cursor moves (> 40 px/s) and decays with 1 s at rest; mass, not radius, relaxes because $\theta_E \propto \sqrt M$. |
+| Cursor | $40\sqrt{m(t)}$ px | Orange ring. $m$ rises to 1 with time constant 0.12 s while the cursor moves (> 40 px/s) and decays with 1 s at rest; mass, not radius, relaxes because $\theta_E \propto \sqrt M$. |
 | Photo | $\sqrt{0.5\,wh}$ | Mass ∝ area: ≈ 68 px in the sidebar (ring ≈ 20 px outside the photo), ≈ 136 px on the intro. Ink-coloured ring. |
 
 During the intro's slide into the sidebar, the photo lens follows the
@@ -298,7 +341,10 @@ upscaling makes the fade a smooth gradient below the glyph spacing.
 | `LEVEL_ALPHA` | 0.11 … 0.27 | Compressed range so filaments, not only nodes, are visible. |
 | `READ_GAIN` | 0.7 | Field opacity behind page content relative to the intro. |
 | `SLICE_MS` | 4 ms | Setup work per frame; keeps input latency unaffected. |
-| `CURSOR_THETA_E` | 64 px | Cursor ring ≈ 3.5 glyphs in radius: visible, not dominant. |
+| `CURSOR_THETA_E` | 40 px | Cursor ring ≈ 3.3 glyphs in radius: visible, not dominant. |
+| `TRAIL_DT`, `TRAIL_MIN_STEP`, `TRAIL_N`, `TRAIL_TAU` | 50 ms, 8 px, 6, 0.25 s | Trail ghosts: a short wake of ~0.3 s. |
+| `TEXT_GAP_BASE`, `TEXT_GAP_PER_H` | 14 px, 0.6 | Text critical curve just outside the readability mask. |
+| `TEXT_FIELD_GRID` | 6 px | Precomputed text-lens field resolution (half the glyph spacing). |
 | `CURSOR_RISE`, `CURSOR_DECAY` | 0.12 s, 1.0 s | Ring appears promptly on motion and fades gently at rest. |
 | `AREA_MASS` | 0.5 | Puts the sidebar photo's ring ≈ 20 px outside its edge. |
 | `CORE` | 0.15 θ_E | Softening well inside the ring. |
