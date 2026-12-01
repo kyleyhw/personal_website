@@ -4,10 +4,14 @@
 **cosmic web** — voids, filaments and nodes — traced by a field of small
 dots, like galaxies in a redshift-survey map, behind the page. The web is generated with the **Zel'dovich
 approximation** from a random Gaussian density field. The cursor and the profile photo act as **point-mass gravitational
-lenses** with circular Einstein rings; the name and section headings
-are **extended lenses** whose mass follows their letterforms. On load the web condenses out of a uniform lattice while the
-photo fades in and acquires its ring (see [Opening sequence](#opening-sequence)).
-A readability mask fades the glyphs wherever text sits on top of them.
+lenses**, and the name and section headings as **extended lenses**
+whose mass follows their letterforms. Lensing only warps the galaxy
+field — nothing is drawn on top of it — so Einstein rings and arcs
+appear as images of the web behind each lens. On load the web condenses
+out of a uniform lattice while the photo fades in and acquires its mass
+(see [Opening sequence](#opening-sequence)). A readability mask fades
+the galaxies wherever text sits on top of them. The site opens in dark
+mode by default.
 
 A visitor-facing version of this document, with equations rendered at
 build time by KaTeX, is the site page `src/pages/background.astro`
@@ -151,63 +155,23 @@ of the lens equation and handles any number of lenses. Because the web
 is an extended source, surface brightness is conserved: lensing moves
 and stretches structure (arcs, multiple images) without brightening it.
 
-### Einstein ring
+### Einstein rings as images
 
-Lensing a smooth region is invisible, so the ring is drawn from a second,
-physically separate population: each cell carries a faint unresolved
-background galaxy — a *point* source, whose flux does scale with the
-magnification
+Nothing is drawn to mark a ring: lensing only remaps where each grid
+cell samples the galaxy field. For a point lens the tangential critical
+curve is the circle $R = \sqrt{\theta_E^2 - r_c^2}$ (where
+$\alpha(r)/r = 1$); cells near it map to source positions $\boldsymbol\beta$
+close to the point directly behind the lens, and a thin annulus there is
+stretched tangentially into a ring. Wherever a filament or node lies
+behind a lens, its galaxies therefore appear as a ring or as arcs around
+it — the Einstein ring is literally the image of the background
+structure — and the arcs slide around as the web drifts. Surface
+brightness is conserved, so lensing changes where galaxies appear, not
+how bright they are.
 
-$$
-\mu = \frac{1}{\left|\det\mathbf A\right|},\qquad
-\mathbf A = \frac{\partial\boldsymbol\beta}{\partial\boldsymbol\theta}
-= \mathbf I - \sum_k \frac{\theta_{E,k}^2}{s}\Big(\delta_{ij} - \frac{2 r_i r_j}{s}\Big)
-$$
-
-(the taper's derivative is neglected; it is small where the taper acts).
-For a single point lens $\mu = |1 - (\theta_E/\theta)^4|^{-1}$, which
-diverges on the critical curve $\theta = \theta_E$. Near it,
-$1 - (\theta_E/\theta)^4 \approx 4(\theta - \theta_E)/\theta_E$, so
-
-$$
-\mu \approx \frac{\theta_E}{4\,|\theta - \theta_E|}
-\quad\Rightarrow\quad
-\text{half-width of } \{\mu > \mu_\text{min}\} = \frac{\theta_E}{4\mu_\text{min}} .
-$$
-
-**Point lenses.** For the softened point mass the tangential critical
-curve is $\alpha(r)/r = 1$, i.e. the circle $R = \sqrt{\theta_E^2 - r_c^2}$.
-Every grid cell whose centre lies within one glyph spacing of that circle
-draws a **shear whisker** — a short line segment — instead of the web,
-oriented exactly tangentially (the stretch direction of a point lens),
-quantised to 32 angles. Selecting cells by their exact distance to the
-analytic circle makes the ring a symmetric digitised circle in the grid's
-own style; selecting them by a sampled $\mu$ threshold, as earlier, let
-neighbouring lenses and grid aliasing distort the ring's shape.
-
-**Text lenses** have no closed-form critical curve, so it is traced
-numerically as the zero contour of $\det\mathbf A$: a cell is on the
-curve when $\det\mathbf A$ changes sign between it and its right or
-lower neighbour (the cell nearer zero is marked). This yields a
-continuous line one cell thick that follows the word's outline; each
-whisker is oriented along the contour, perpendicular to
-$\nabla\det\mathbf A$. (Thresholding $\mu$ instead gave a ragged
-band of scattered whiskers.)
-
-**Source-weighted brightness.** A whisker's opacity is its closeness to
-the critical curve multiplied by the light of the web behind it,
-
-$$
-w = \Big[0.3 + 0.7\,\min\!\big(1,\ \rho(\boldsymbol\beta)/2.2\big)\Big]\times q ,
-$$
-
-with $q$ = 1 on the curve falling to 0 at the band edge (or the $\ln\mu$
-level for text lenses), quantised to five levels. The ring is therefore
-an image of the structure behind the lens — it brightens into arcs where
-a filament lies behind it, and the arcs slide around the ring as the web
-drifts — with a floor so it stays faintly complete through voids.
-Whiskers are drawn as line segments rather than font glyphs because a
-monospace `/` is far steeper than 45°.
+An earlier version drew rings explicitly as tangential line segments
+("shear whiskers") along the critical curves; they were removed so the
+effect is purely the physical warp.
 
 ### Text lenses
 
@@ -290,17 +254,30 @@ name and tagline line boxes (measured once at rest) and faded with
 their entrance and with the slide-out.
 
 The steps are written into a tiny canvas (one pixel per glyph cell)
-painted in the page background colour with alpha = fraction covered,
-and stretched over the glyph layer by CSS. Painting background colour
-at alpha $a$ over a glyph is equivalent to erasing it by $a$; the
-browser's compositor performs the bilinear upscale, so the fade is a
-smooth gradient below the glyph spacing and a scroll costs one
-≈ 9k-pixel `putImageData`.
+with alpha = fraction covered, stretched over the galaxy layer by CSS;
+the compositor performs the bilinear upscale, so the fade is a smooth
+gradient below the glyph spacing and a scroll costs one ≈ 9k-pixel
+`putImageData`. The mask is painted four levels beyond the background
+colour (lighter in dark mode, darker in light mode) and composited with
+`mix-blend-mode: darken` / `lighten` over a layer filled with the
+background colour. Over bare background the blend clamps the result to
+exactly the background, so premultiplied-alpha rounding cannot leave a
+faint rectangle (painting the plain background colour left a one-level
+step, visible on dark screens); over a galaxy it pulls the dot to within
+four levels of the background.
+
+Measurements are taken at the final resting layout: sections slide up
+24 px when revealed, so each rect has its `.reveal` ancestor's current
+translation subtracted. The sidebar navigation is masked as whole rows,
+because the active label slides sideways as its indicator lengthens.
+Together these make the cached geometry independent of when it was
+measured, so nothing changes when the 400 ms remeasurement runs after a
+scroll.
 
 ## Rendering and latency
 
-- **Glyph atlas:** each sprite (7 density glyphs; 32 whisker
-  orientations × 5 opacity levels × 2 tints) is rasterised once with its
+- **Sprite atlas:** each galaxy sprite (3 sizes × 9 sub-cell offsets)
+  is rasterised once with its
   colour and opacity baked in; frames are composed with `drawImage`
   blits at integer device pixels.
 - **Half-rate far field:** cells outside every lens's reach change only
@@ -315,7 +292,7 @@ smooth gradient below the glyph spacing and a scroll costs one
   (about every 6 frames).
 - **Incremental background:** cells are re-blitted only when their
   sprite changes; the web moves slowly, so few cells change per frame.
-- **No full-screen work per frame:** glyphs and whiskers are drawn
+- **No full-screen work per frame:** galaxies are drawn
   incrementally straight onto the visible canvas; fades and the
   intro → page strength change are CSS `opacity` (compositor-only); the
   mask is a separate CSS-scaled layer. An earlier design composed an
@@ -359,7 +336,7 @@ smooth gradient below the glyph spacing and a scroll costs one
 | `CROSSING_QUANTILE`, `CROSSING_LEVEL` | 0.85, 1.0 | 15 % of particles shell-crossed (see Calibration). |
 | `BREATH_AMP`, `BREATH_PERIOD` | 6 %, 37 s | Perceptible life without visible pulsing. |
 | `DRIFT_X`, `DRIFT_Y` | 4.5, 1.8 px/s | Slow drift; a feature crosses the screen in minutes. |
-| `GAL_RHO0`, `GAL_RHO_SPAN` | 0.75, 2.4 | Occupation p(ρ): voids empty, filaments sparse, nodes nearly full. |
+| `GAL_RHO0`, `GAL_RHO_SPAN` | 0.6, 2.0 | Occupation p(ρ): voids near-empty, filaments well traced, nodes full. |
 | `GAL_SIZE_RHO` | 1.6, 3.0 | Density above which galaxies are drawn medium / large. |
 | `GAL_RADIUS`, `GAL_ALPHA` | 0.75–1.45 px, 0.34–0.52 | Small, soft dots; larger and brighter in dense regions. |
 | `GAL_JITTER` | 0.32 S | Sub-cell offset: breaks the grid regularity while keeping cells distinct. |
@@ -372,11 +349,8 @@ smooth gradient below the glyph spacing and a scroll costs one
 | `AREA_MASS` | 0.5 | Puts the sidebar photo's ring ≈ 20 px outside its edge. |
 | `CORE` | 0.15 θ_E | Softening well inside the ring. |
 | `TAPER_IN`, `TAPER_OUT` | 2, 3 θ_E | Lens influence ends smoothly; bounds per-frame work. |
-| `RING_BAND` | 0.72 cell | Point-lens ring band half-width: ≥ 1/√2 keeps the digitised circle connected while one cell thick. |
 | `CELL_BUDGET_MS` | 5 ms | Per-frame cap on the cell scan. |
-| `SRC_FLOOR`, `SRC_SAT` | 0.3, 2.2 | Ring brightness from the web behind the lens; floor keeps it complete. |
 | `GLIDE_TAU` | 0.15 s | Decay of remeasurement corrections (no snapping). |
-| `N_ORIENT` | 32 | Whisker angle steps of 5.6°: visually continuous around the ring. |
 | `PHOTO_RAMP` | 0.6–1.8 s | Photo lens mass ramp, aligned with the photo's fade-in. |
 | `FORM_DELAY`, `FORM_DUR` | 0.3 s, 2.2 s | Structure formation on load. |
 

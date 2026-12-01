@@ -13,10 +13,8 @@
    Lensing: the cursor and the profile photo are point-mass
    (spherically symmetric) gravitational lenses. Each cell is
    ray-traced backwards through the lens equation β = θ − Σα and
-   shows ρ(β). Near each critical curve a short line segment ("shear
-   whisker") is drawn along the tangential stretch direction; its
-   brightness is the magnified light of the web behind the lens,
-   ρ(β), so arcs form where filaments pass behind it.
+   shows the galaxy field at ρ(β): lensing only warps the background,
+   bending filaments into arcs around each lens; nothing is drawn on top.
 
    Readability: glyph opacity is attenuated over text line boxes
    (measured outside the animation loop, cached in document
@@ -39,7 +37,7 @@ const { variant = "ambient" } = Astro.props;
 ---
 
 {variant === "ambient" ? (
-  <div data-glyph-layers aria-hidden="true" class="fixed inset-0 z-0 pointer-events-none select-none">
+  <div data-glyph-layers aria-hidden="true" class="fixed inset-0 z-0 pointer-events-none select-none bg-bg">
     <canvas data-glyph-canvas class="absolute left-0 top-0"></canvas>
     <canvas data-mask-canvas class="absolute left-0 top-0" style="image-rendering: auto"></canvas>
   </div>
@@ -91,27 +89,13 @@ const { variant = "ambient" } = Astro.props;
     var AREA_MASS = 0.5; // θ_E² = AREA_MASS · area for page elements (mass ∝ area)
     var CORE = 0.15; // core radius r_c as a fraction of θ_E (removes the singularity)
     var TAPER_IN = 2.0, TAPER_OUT = 3.0; // truncation radii in units of θ_E (deflection θ_E/3 at the cut)
-    // Rings. Point lenses: the tangential critical curve of α = θ_E² r/(r² + r_c²) is the
-    // circle r = √(θ_E² − r_c²); cells whose centre lies within RING_BAND·S of it draw a
-    // whisker oriented exactly tangentially, so the ring is a symmetric digitised circle.
-    // Near the curve μ ≈ θ_E/(4|r − R|), so closeness to the curve sets the μ level.
-    // Text lenses (no closed form): cells with μ > MU_MIN, oriented along the stretch axis.
-    var RING_BAND = 0.72; // half-width of the ring band, in cells (≥ 1/√2 keeps the digitised circle 8-connected)
-    var MU_MIN = 1.5, MU_SPAN = 5.3; // text lenses: opacity rises with ln μ from MU_MIN to MU_SPAN·MU_MIN
-    // Source weighting: whisker brightness ∝ the web density behind the lens, ρ(β),
-    // with a floor so the ring stays faintly complete through voids.
-    var SRC_FLOOR = 0.3, SRC_SAT = 2.2; // weight = FLOOR + (1 − FLOOR)·min(1, ρ/SAT)
-    var N_ORIENT = 32; // whisker directions over 180° (5.6° steps)
-    var N_LEVEL = 5; // whisker opacity levels
-    var RING_ALPHA_INK = 0.38, RING_ALPHA_ACCENT = 0.62; // peak whisker / ring opacity
-    var WHISKER_LEN = 0.85, WHISKER_WIDTH = 1.1; // length in units of S; stroke width in px
 
     // Galaxies as tracers of the density field. Each grid cell holds one potential
     // galaxy with a fixed random threshold u ∈ [0,1) and sub-cell offset; it is drawn
     // when the occupation probability p(ρ) = clamp((ρ − GAL_RHO0)/GAL_RHO_SPAN, 0, 1)
     // exceeds u (a fixed-threshold Poisson-like sampling, so dots never flicker).
     // Brighter, larger galaxies populate denser regions, as in clusters.
-    var GAL_RHO0 = 0.75, GAL_RHO_SPAN = 2.4;
+    var GAL_RHO0 = 0.6, GAL_RHO_SPAN = 2.0;
     var GAL_SIZE_RHO = [1.6, 3.0]; // ρ above which a galaxy is drawn at size 1, 2
     var GAL_RADIUS = [0.75, 1.05, 1.45]; // px (CSS), dot radius per size class
     var GAL_ALPHA = [0.34, 0.42, 0.52]; // dot opacity per size class
@@ -289,8 +273,8 @@ const { variant = "ambient" } = Astro.props;
 
     function buildAtlas() {
       cell = Math.ceil(S * dpr);
-      atlas.width = cell * Math.max(3 * GAL_OFFSETS, N_ORIENT);
-      atlas.height = cell * (1 + 2 * N_LEVEL); // row 0: galaxy dots; then whiskers by (tint, level)
+      atlas.width = cell * 3 * GAL_OFFSETS;
+      atlas.height = cell; // galaxy dots
       actx.clearRect(0, 0, atlas.width, atlas.height);
       var darkBoost = palette.dark ? 1.15 : 1; // light-on-dark glyphs read fainter at equal alpha
       // Galaxy dots: column = size·GAL_OFFSETS + offset variant (3 × 3 sub-cell positions).
@@ -301,24 +285,6 @@ const { variant = "ambient" } = Astro.props;
           actx.beginPath();
           actx.arc((sz * GAL_OFFSETS + ov) * cell + cell / 2 + jx, cell / 2 + jy, GAL_RADIUS[sz] * dpr, 0, 2 * Math.PI);
           actx.fill();
-        }
-      }
-      // Shear whiskers: row 1 + tint·N_LEVEL + level, column = orientation (angle o·π/N_ORIENT, y down).
-      var half = (WHISKER_LEN * S * dpr) / 2;
-      actx.lineCap = "round";
-      actx.lineWidth = WHISKER_WIDTH * dpr;
-      for (var tint = 0; tint < 2; tint++) {
-        for (var lv = 0; lv < N_LEVEL; lv++) {
-          var peak = tint ? RING_ALPHA_ACCENT : RING_ALPHA_INK;
-          actx.strokeStyle = rgba(tint ? palette.accent : palette.fg, peak * (0.3 + (0.7 * lv) / (N_LEVEL - 1)) * darkBoost);
-          var cy0 = (1 + tint * N_LEVEL + lv) * cell + cell / 2;
-          for (var o = 0; o < N_ORIENT; o++) {
-            var an = (o * Math.PI) / N_ORIENT, cx0 = o * cell + cell / 2;
-            actx.beginPath();
-            actx.moveTo(cx0 - half * Math.cos(an), cy0 - half * Math.sin(an));
-            actx.lineTo(cx0 + half * Math.cos(an), cy0 + half * Math.sin(an));
-            actx.stroke();
-          }
         }
       }
       atlasVersion = palette.version;
@@ -373,14 +339,29 @@ const { variant = "ambient" } = Astro.props;
       pinCache.set(el, hit);
       return hit;
     }
+    // Sections slide up 24 px when revealed (.reveal). Rects measured before or
+    // during that slide are offset, so the current reveal translation is removed:
+    // everything is cached at its final resting layout and never needs correcting.
+    var revealCache = new Map();
+    function revealShift(el) {
+      var rv = el && el.closest ? el.closest(".reveal") : null;
+      if (!rv) return 0;
+      var hit = revealCache.get(rv);
+      if (hit !== undefined) return hit;
+      var tf = getComputedStyle(rv).transform, ty = 0;
+      if (tf && tf !== "none") { try { ty = new DOMMatrixReadOnly(tf).m42; } catch (e) { ty = 0; } }
+      revealCache.set(rv, ty);
+      return ty;
+    }
     function measureText() {
       var out = [], sy = window.scrollY, range = document.createRange();
+      revealCache = new Map();
       pinCache = new WeakMap();
       var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
         acceptNode: function (n) {
           if (!n.nodeValue || !/\S/.test(n.nodeValue)) return NodeFilter.FILTER_REJECT;
           var p = n.parentElement;
-          if (!p || p.closest("script,style,[data-intro-overlay]")) return NodeFilter.FILTER_REJECT;
+          if (!p || p.closest("script,style,[data-intro-overlay],[data-nav-link]")) return NodeFilter.FILTER_REJECT;
           return NodeFilter.FILTER_ACCEPT;
         },
       });
@@ -391,10 +372,18 @@ const { variant = "ambient" } = Astro.props;
         for (var i = 0; i < rs.length; i++) {
           var r = rs[i];
           if (r.width < 1 || r.height < 1) continue;
-          var off = pinned ? 0 : sy;
+          var off = (pinned ? 0 : sy) - revealShift(n.parentElement);
           out.push({ x0: r.left, x1: r.right, y0: r.top + off, y1: r.bottom + off, pinned: pinned });
         }
       }
+      // Sidebar nav: the active label slides as its indicator lengthens, so mask each
+      // whole row (its box never moves) rather than the label text.
+      document.querySelectorAll("[data-nav-link]").forEach(function (a) {
+        var li = a.parentElement || a, r = li.getBoundingClientRect();
+        if (r.width < 1 || r.height < 1) return;
+        var pinned = inPinned(li), off = pinned ? 0 : sy;
+        out.push({ x0: r.left, x1: r.right, y0: r.top + off, y1: r.bottom + off, pinned: pinned });
+      });
       textRects = out;
       measureLenses(sy);
       maskDirty = true;
@@ -432,6 +421,12 @@ const { variant = "ambient" } = Astro.props;
       var key = Math.round(rect.width) + "x" + Math.round(rect.height) + "|" + cs.font + "|" + cs.letterSpacing;
       var hit = textFieldCache.get(el);
       if (hit && hit.key === key) return hit;
+      if (hit) {
+        // Geometry changed: keep using the old field until the new one is ready.
+        hit.key = key;
+        fieldQueue.push({ entry: hit, el: el, cs: cs, w: rect.width, h: rect.height });
+        return hit;
+      }
       var entry = { key: key, field: null };
       textFieldCache.set(el, entry);
       fieldQueue.push({ entry: entry, el: el, cs: cs, w: rect.width, h: rect.height });
@@ -533,7 +528,8 @@ const { variant = "ambient" } = Astro.props;
         var r = textBox(el);
         if (r.width < 2 || r.height < 2) return;
         var pinned = inPinned(el);
-        texts.push({ key: idx === 0 ? "name" : "h" + idx, entry: textFieldFor(el, r), x: r.left, y: r.top + (pinned ? 0 : sy), pinned: pinned });
+        texts.push({ key: idx === 0 ? "name" : "h" + idx, entry: textFieldFor(el, r), x: r.left,
+          y: r.top + (pinned ? 0 : sy) - revealShift(el), pinned: pinned });
       });
       pageTextLenses = texts;
       // Intro copies: base geometry at --intro-progress = 0 (only valid before the FLIP starts).
@@ -593,8 +589,15 @@ const { variant = "ambient" } = Astro.props;
       }
       writeMaskImage();
     }
+    // The mask colour sits MASK_OFFSET levels beyond the background on the side the
+    // blend mode clamps away (darken on dark, lighten on light): over bare background
+    // the result is exactly the background regardless of premultiplied-alpha rounding,
+    // while dots under text are pulled to within a few levels of it.
+    var MASK_OFFSET = 4;
     function writeMaskImage() {
-      var d = maskImg.data, bgc = palette.bg;
+      var d = maskImg.data, sgn = palette.dark ? 1 : -1;
+      var bgc = palette.bg.map(function (v) { return Math.max(0, Math.min(255, v + sgn * MASK_OFFSET)); });
+      maskCanvas.style.mixBlendMode = palette.dark ? "darken" : "lighten";
       for (var q = 0; q < maskStep.length; q++) {
         d[q * 4] = bgc[0]; d[q * 4 + 1] = bgc[1]; d[q * 4 + 2] = bgc[2];
         d[q * 4 + 3] = Math.round(255 * (1 - MASK_MULT[maskStep[q]])); // alpha = fraction covered
@@ -752,14 +755,12 @@ const { variant = "ambient" } = Astro.props;
     var stDbx = new Float32Array(0), stDby = new Float32Array(0), stA11 = new Float32Array(0);
     var stA22 = new Float32Array(0), stA12 = new Float32Array(0), stK = new Float32Array(0);
     var stAny = new Uint8Array(0), stTe = new Float32Array(0), staticDirty = true;
-    var stDet = new Float32Array(0), stCrit = new Uint8Array(0), stCritAng = new Float32Array(0);
     function rebuildStatic() {
       var n = cols * rows;
       if (stDbx.length !== n) {
         stDbx = new Float32Array(n); stDby = new Float32Array(n); stA11 = new Float32Array(n);
         stA22 = new Float32Array(n); stA12 = new Float32Array(n); stK = new Float32Array(n); stAny = new Uint8Array(n);
         stTe = new Float32Array(n);
-        stDet = new Float32Array(n); stCrit = new Uint8Array(n); stCritAng = new Float32Array(n);
       }
       stDbx.fill(0); stDby.fill(0); stA11.fill(0); stA22.fill(0); stA12.fill(0);
       stK.fill(0); stTe.fill(0); stAny.fill(0);
@@ -805,38 +806,6 @@ const { variant = "ambient" } = Astro.props;
             var strength = 0.5 * (Math.abs(j11) + Math.abs(j22));
             if (strength > stK[k]) { stK[k] = strength; stTe[k] = -1; } // −1 marks a text lens (grid-sampled ring)
             stAny[k] = 1;
-          }
-        }
-      }
-      // Text-lens critical curves: cells where det A of the text lenses changes sign
-      // against a right/down neighbour (marking the cell nearer zero) form a thin,
-      // continuous contour. Point lenses are excluded (their rings are analytic).
-      stCrit.fill(0);
-      for (var tp = 0; tp < textPlacements.length; tp++) {
-        var TP = textPlacements[tp], TF = TP.f;
-        var tc0 = Math.max(1, Math.floor((TP.x0 - TF.R * TP.sc - ox) / S)), tc1 = Math.min(cols - 2, Math.ceil((TP.x0 + (TF.w + TF.R) * TP.sc - ox) / S));
-        var tr0 = Math.max(1, Math.floor((TP.y0 - TF.R * TP.sc - oy) / S)), tr1 = Math.min(rows - 2, Math.ceil((TP.y0 + (TF.h + TF.R) * TP.sc - oy) / S));
-        for (var dr = Math.max(0, tr0 - 2); dr <= Math.min(rows - 1, tr1 + 2); dr++) {
-          for (var dc = Math.max(0, tc0 - 2); dc <= Math.min(cols - 1, tc1 + 2); dc++) {
-            var q = dr * cols + dc;
-            stDet[q] = stTe[q] < 0 ? (1 + stA11[q]) * (1 + stA22[q]) - stA12[q] * stA12[q] : 1;
-          }
-        }
-        for (var cr = tr0; cr <= tr1; cr++) {
-          for (var ccx = tc0; ccx <= tc1; ccx++) {
-            var qi = cr * cols + ccx, dv = stDet[qi];
-            if (stTe[qi] >= 0) continue;
-            for (var nb = 0; nb < 2; nb++) {
-              var qn = nb === 0 ? qi + 1 : qi + cols, dn = stDet[qn];
-              if ((dv > 0) === (dn > 0)) continue;
-              var tgt = Math.abs(dv) <= Math.abs(dn) ? qi : qn;
-              // Only the outer (tangential) curve: there the tangential eigenvalue
-              // vanishes, i.e. A's smaller-|λ| direction is tangential, not radial —
-              // approximated by excluding cells under the text box (masked anyway).
-              var gxd = stDet[tgt + 1] - stDet[tgt - 1], gyd = stDet[tgt + cols] - stDet[tgt - cols];
-              stCrit[tgt] = 1;
-              stCritAng[tgt] = Math.atan2(gyd, gxd) + Math.PI / 2; // tangent ⟂ ∇det
-            }
           }
         }
       }
@@ -897,46 +866,8 @@ const { variant = "ambient" } = Astro.props;
             if (acc[5] !== before || acc[0] !== bx0) lensed = true;
           }
           var bx = x + acc[0], by = y + acc[1];
-          var a11 = 1 + acc[2], a22 = 1 + acc[3], a12 = acc[4], tint = acc[6];
           var code = 0, sxA = 0, syA = 0;
-          var det = a11 * a22 - a12 * a12, mu = det !== 0 ? 1 / Math.abs(det) : 1e9;
-          // Ring membership: nearest point-lens critical circle first, else text-lens μ.
-          var ringQ = -1, ang = 0, ringTint = 0;
-          if (lensed) {
-            var bestD = RING_BAND * S;
-            for (var pl = 0; pl < lenses.length + NDL; pl++) {
-              var PL = pl < lenses.length ? lenses[pl] : dynLenses[pl - lenses.length];
-              var ddx = x - PL.x, ddy = y - PL.y, rr2 = ddx * ddx + ddy * ddy;
-              var Rc = Math.sqrt(Math.max(0, PL.te2 - PL.rc2));
-              if (Rc < S) continue;
-              var off = Math.abs(Math.sqrt(rr2) - Rc);
-              if (off < bestD) {
-                bestD = off;
-                ringQ = 1 - off / (RING_BAND * S); // 1 on the curve → 0 at the band edge
-                ang = Math.atan2(ddy, ddx) + Math.PI / 2; // tangential
-                ringTint = PL.tint;
-              }
-            }
-            if (ringQ < 0 && stCrit[i] > 0) {
-              // Text lens: a cell on its critical curve (det A changes sign here),
-              // whisker tangent to the curve.
-              ang = stCritAng[i];
-              ringQ = 1;
-              ringTint = 0;
-            }
-          }
-          if (ringQ >= 0) {
-            ang = ((ang % Math.PI) + Math.PI) % Math.PI; // [0, π)
-            var orient = Math.round(ang / (Math.PI / N_ORIENT)) % N_ORIENT;
-            // Brightness = closeness to the critical curve × light of the web behind the lens.
-            var src = SRC_FLOOR + (1 - SRC_FLOOR) * Math.min(1, rhoAt(bx + shiftX, by + shiftY) / SRC_SAT);
-            var lev = Math.max(0, Math.min(N_LEVEL - 1, Math.round(ringQ * src * (N_LEVEL - 1) + 0.25)));
-            var tint = ringTint;
-            var rowW = 1 + tint * N_LEVEL + lev;
-            code = 64 + rowW * N_ORIENT + orient;
-            sxA = orient * cell;
-            syA = rowW * cell;
-          } else {
+          {
             var rhoB = rhoAt(bx + shiftX, by + shiftY);
             var pOcc = (rhoB - GAL_RHO0) / GAL_RHO_SPAN;
             if (pOcc > galU[i]) {

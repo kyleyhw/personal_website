@@ -67,18 +67,16 @@ const prose = [
             The <strong>cursor</strong> and the <strong>profile photo</strong>
             are point-mass <strong>gravitational lenses</strong>; the name and
             the section headings are extended lenses whose mass follows their
-            letterforms. The web is deflected around every lens, and where the
-            magnification of background sources diverges an
-            <strong>Einstein ring</strong> appears, drawn as short strokes
-            aligned with the gravitational shear. Each ring is an image of the
-            web behind its lens: bright arcs form where filaments pass behind
-            and slide around the ring as the web drifts. The cursor's ring is
-            orange; it grows while the cursor moves and fades when it rests.
+            letterforms. Lensing only warps the galaxy field: light from the web
+            behind each lens is bent around it, so filaments passing behind a
+            lens appear as arcs and <strong>Einstein rings</strong> of galaxies
+            that slide around it as the web drifts. The cursor's mass grows
+            while it moves and fades when it rests.
           </p>
           <p>
             On load, the web condenses out of a uniform lattice — the
-            homogeneous early universe — while the photo fades in, acquires
-            its mass, and its ring settles around it.
+            homogeneous early universe — while the photo fades in and acquires
+            its mass, bending the forming web around it.
           </p>
         </div>
       </Section>
@@ -181,33 +179,22 @@ const prose = [
       <Section id="rings" label="Einstein rings">
         <div class={prose}>
           <p>
-            Because surface brightness is conserved, a smooth region looks the
-            same lensed or not. The ring is therefore drawn from a second,
-            physically separate population: every cell also carries a faint,
-            unresolved background galaxy — a <em>point</em> source, whose flux
-            does scale with the magnification
+            Nothing is drawn to mark a ring; it emerges from the warp alone.
+            The magnification of a point source is
           </p>
           <Fragment set:html={M("\\begin{gathered} \\mu = \\frac{1}{|\\det\\mathbf A|}, \\\\ \\mathbf A = \\frac{\\partial\\boldsymbol\\beta}{\\partial\\boldsymbol\\theta} = \\mathbf I - \\sum_k \\frac{\\theta_{E,k}^2}{s}\\left(\\delta_{ij} - \\frac{2 r_i r_j}{s}\\right). \\end{gathered}")} />
           <p>
             For a point lens <Fragment set:html={m("\\mu = \\left|1 - (\\theta_E/\\theta)^4\\right|^{-1}", ",")} />
             which diverges on the critical curve
-            <Fragment set:html={m("\\theta = \\theta_E", ".")} /> Near it,
-          </p>
-          <Fragment set:html={M("\\mu \\approx \\frac{\\theta_E}{4\\,|\\theta - \\theta_E|},")} />
-          <p>
-            so magnification is highest in a thin band around the critical
-            circle. Each grid cell in that band draws a short stroke — a
-            <strong>shear whisker</strong>, as in plots of weak-lensing shear
-            <a href="#ref-3">[3]</a> — along the stretch direction, the
-            eigenvector of <Fragment set:html={m("\\mathbf A")} /> with the
-            smaller eigenvalue, which for a point lens is exactly tangential.
-            For the text lenses the critical curve is traced as the zero
-            contour of <Fragment set:html={m("\\det\\mathbf A", ",")} /> giving a
-            single clean line around each word.
-            A whisker's brightness is the magnified light of the web at its
-            source position, <Fragment set:html={m("\\mu\\,\\rho(\\boldsymbol\\beta)", ":")} />
-            the ring is literally an image of the structure behind the lens,
-            so it brightens into arcs where a filament lies behind it.
+            <Fragment set:html={m("\\theta = \\theta_E", ".")} /> Image positions
+            near that circle map to source positions close to the point directly
+            behind the lens, and a small region there is stretched
+            tangentially into a ring. So whenever a filament or a node of the web
+            lies behind a lens, its galaxies appear as an arc or a full ring
+            around it — the Einstein ring is literally an image of the
+            background structure. For the name and headings the critical
+            curves follow the shape of each word, as for real extended lenses
+            such as galaxy clusters <a href="#ref-3">[3]</a>.
           </p>
         </div>
       </Section>
@@ -216,7 +203,7 @@ const prose = [
         <div class={prose}>
           <ul>
             <li>
-              <strong>Sprites, not text.</strong> Every glyph and whisker is
+              <strong>Sprites, not text.</strong> Every galaxy dot is
               rasterised once into an atlas with its colour and opacity baked
               in; frames are composed by copying sprites, and only cells whose
               sprite changed are redrawn.
