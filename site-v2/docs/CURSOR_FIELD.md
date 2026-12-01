@@ -71,21 +71,40 @@ $$
 Von Neumann analysis of the explicit 2-D diffusion step gives the
 amplification factor $g(k) = 1 - 4\kappa\left[\sin^2(k_xh/2) + \sin^2(k_yh/2)\right]$,
 which satisfies $|g| \le 1$ for all wavenumbers iff $\kappa \le 1/4$.
-The code uses $\kappa = 0.2$. The decay is applied as
+The code uses $\kappa = 0.06$: each step adds $2\kappa h^2$ to the
+per-axis variance, so over the ~20 frames of a moving wake it spreads by
+$\sigma_d \approx \sqrt{2\kappa n}\,h \approx 1.5$ cells — enough to
+look fluid without bloating the wake. The decay is applied as
 $e^{-\Delta t/\tau}$ with the measured frame time $\Delta t$, so the
 wake fades in the same wall-clock time on 60 Hz and 120 Hz displays.
+
+The decay time depends on cursor speed,
+
+$$
+\tau(|\mathbf{v}|) = \tau_\text{idle} + (\tau_\text{move} - \tau_\text{idle})\min\!\big(1, |\mathbf{v}|/v_\text{ref}\big),
+$$
+
+short while the cursor moves (a compact trail) and long once it rests,
+so a stopped cursor's wake fades out gently instead of vanishing.
 Grid edges use clamped neighbours (zero-flux boundary).
 
 The source is a Gaussian stamp at the smoothed cursor position
 $\mathbf{p}$, truncated at $3\sigma$ (which retains $1 - e^{-9/2}
-\approx 98.9\%$ of a 2-D Gaussian's mass), with strength rising with
-cursor speed $|\mathbf{v}|$:
+\approx 98.9\%$ of a 2-D Gaussian's mass), with strength proportional
+to cursor speed $|\mathbf{v}|$:
 
 $$
-S_{ij} = \Big[s_0 + s_1\min\!\big(1, |\mathbf{v}|/v_\text{ref}\big)\Big]
+S_{ij} = s_1\min\!\big(1, |\mathbf{v}|/v_\text{ref}\big)
 \exp\!\left(-\frac{|\mathbf{x}_{ij} - \mathbf{p}|^2}{2\sigma^2}\right),
 \qquad E \leftarrow \min(E, E_\text{max}).
 $$
+
+A resting cursor therefore injects nothing. Pointer events whose screen
+coordinates have not changed are discarded, so scrolling under a still
+mouse (which can fire synthetic pointer events) never re-lights the
+wake. For a Gaussian peak $E_0$ the visible radius is
+$\sigma\sqrt{2\ln(E_0/\varepsilon)}$ — about 40 px with the values
+below.
 
 The cursor position itself is low-pass filtered with time constant
 60 ms, $\mathbf{p} \leftarrow \mathbf{p} + (1 - e^{-\Delta t/0.06})(\mathbf{p}_\text{raw} - \mathbf{p})$,
@@ -138,14 +157,14 @@ $\min(1, 1.4E)$, and opacity rises as $\min(\text{cap}, 0.12 + 0.85E)$.
 | `FLOW_L` | 340 px | Band wavelength: ~4–5 bands across a laptop screen. |
 | `FLOW_WARP` $a$ | 0.28 | Above ~0.35 the bands tear into noise; below ~0.15 they look rigid. |
 | `FLOW_OMEGA` $\omega$ | 0.22 rad/s | Cycle $2\pi/\omega \approx 29$ s: drifting, not pulsing. |
-| `KAPPA` $\kappa$ | 0.2 | Below the explicit-scheme stability limit 1/4. |
-| `TAU` $\tau$ | 0.4 s | Visible trail of roughly $2\tau \approx 0.8$ s behind the cursor. |
-| `SIGMA` $\sigma$ | 34 px | Source radius ≈ 2 cells. |
-| `SRC_BASE` $s_0$, `SRC_SPEED` $s_1$ | 0.05, 0.3 | A resting cursor keeps a small glow; fast motion leaves a bright wake. |
-| `V_REF` | 1400 px/s | Speed at which the source saturates (a brisk mouse flick). |
-| `E_MAX` | 1.6 | Prevents a lingering cursor from saturating a large area. |
+| `KAPPA` $\kappa$ | 0.06 | Stable ($\le 1/4$); limits diffusive spread to ~1.5 cells over a wake's life. |
+| `TAU_MOVE`, `TAU_IDLE` | 0.35 s, 1.2 s | Short trail while moving; after the cursor stops, a peak of ~0.3 decays to the 0.05 threshold in $1.2\ln 6 \approx 2$ s. |
+| `SIGMA` $\sigma$ | 18 px | Source radius ≈ 1 cell. |
+| `SRC_SPEED` $s_1$ | 0.3 | Source per frame at $v_\text{ref}$; zero when the cursor rests. |
+| `V_REF` | 900 px/s | Speed at which the source (and the short decay time) saturates. |
+| `E_MAX` | 0.9 | Caps the peak, which bounds the visible radius. |
 | `SHIMMER_RATE` $r$ | 22 Hz | At $E = 1$ a cell changes character ~22 times/s: a shimmer rather than a strobe. |
-| `E_EPS` $\varepsilon$ | 0.03 | Below this a cell reverts to the background flow. |
+| `E_EPS` $\varepsilon$ | 0.05 | Below this a cell reverts to the background flow; gives the wake a crisp edge. |
 | Ambient flow gain | 0.45 | Background flow strength behind text, relative to the intro. |
 | Ambient shimmer cap | 0.5 | Maximum shimmer opacity behind text; 0.9 on the intro. |
 

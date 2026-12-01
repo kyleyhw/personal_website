@@ -54,15 +54,17 @@ const { variant = "ambient" } = Astro.props;
     var FLOW_L = 340; // px, spatial wavelength of the flow pattern (~4-5 bands across a laptop screen)
     var FLOW_WARP = 0.28; // warp amplitude in wavelengths; >0.35 tears bands into noise, <0.15 looks rigid
     var FLOW_OMEGA = 0.22; // rad/s; one full cycle ≈ 29 s — slow enough to read as drifting, not pulsing
-    var KAPPA = 0.2; // diffusion number D·dt/h²; explicit 2D scheme is stable for κ ≤ 0.25
-    var TAU = 0.4; // s, e-folding time of the cursor wake (trail ≈ 2τ ≈ 0.8 s)
-    var SIGMA = 34; // px, Gaussian source radius (~2 cells)
-    var SRC_BASE = 0.05; // source strength per frame while hovering still
-    var SRC_SPEED = 0.3; // extra strength at reference speed
-    var V_REF = 1400; // px/s, cursor speed treated as "fast"
-    var E_MAX = 1.6; // energy clamp so a lingering cursor cannot saturate
+    var KAPPA = 0.06; // diffusion number D·dt/h² (stable for κ ≤ 0.25); spreads the wake ~2 cells over its life
+    // Wake e-folding time depends on cursor speed: short while moving (compact trail),
+    // long once the cursor rests, so the wake fades out gently over ≈ 2 s.
+    var TAU_MOVE = 0.35; // s
+    var TAU_IDLE = 1.2; // s
+    var SIGMA = 18; // px, Gaussian source radius (~1 cell)
+    var SRC_SPEED = 0.3; // source strength per frame at reference speed
+    var V_REF = 900; // px/s, speed at which the source saturates
+    var E_MAX = 0.9; // energy clamp; keeps the visible radius small
     var SHIMMER_RATE = 22; // Hz per unit energy for character re-draws (Poisson rate r·E)
-    var E_EPS = 0.03; // below this a cell is drawn as background flow
+    var E_EPS = 0.05; // below this a cell is drawn as background flow
 
     // Two blank levels so ~25% of cells are empty and the bands read as shapes.
     var RAMP = [" ", " ", "·", "·", ":", "-", "+", "*"];
@@ -75,6 +77,9 @@ const { variant = "ambient" } = Astro.props;
     window.addEventListener(
       "pointermove",
       function (e) {
+        // Ignore events that do not move the cursor on screen (e.g. synthetic
+        // pointer events browsers fire while scrolling under a still mouse).
+        if (pointer.active && e.clientX === pointer.x && e.clientY === pointer.y) return;
         if (!pointer.active) {
           pointer.sx = e.clientX;
           pointer.sy = e.clientY;
@@ -215,7 +220,9 @@ const { variant = "ambient" } = Astro.props;
       }
 
       function stepEnergy(dt) {
-        var decay = Math.exp(-dt / TAU);
+        var spd = Math.sqrt(pointer.vx * pointer.vx + pointer.vy * pointer.vy);
+        var tau = TAU_IDLE + (TAU_MOVE - TAU_IDLE) * Math.min(1, spd / V_REF);
+        var decay = Math.exp(-dt / tau);
         // Diffusion + decay (5-point Laplacian, zero-flux edges via clamped neighbours).
         for (var r = 0; r < rows; r++) {
           for (var c = 0; c < cols; c++) {
@@ -231,10 +238,12 @@ const { variant = "ambient" } = Astro.props;
         }
         var tmp = E; E = E2; E2 = tmp;
 
-        // Gaussian source at the smoothed cursor, strength rising with speed.
+        // Gaussian source at the smoothed cursor, proportional to speed: a
+        // resting cursor injects nothing, so the wake decays as exp(−t/τ).
         if (!pointer.active) return;
         var speed = Math.sqrt(pointer.vx * pointer.vx + pointer.vy * pointer.vy);
-        var s = SRC_BASE + SRC_SPEED * Math.min(1, speed / V_REF);
+        var s = SRC_SPEED * Math.min(1, speed / V_REF);
+        if (s < 1e-3) return;
         var reach = Math.ceil((3 * SIGMA) / SPACING); // 3σ truncation keeps >98% of the mass
         var pc = Math.round((pointer.sx - ox) / SPACING);
         var pr = Math.round((pointer.sy - oy) / SPACING);
