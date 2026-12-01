@@ -32,6 +32,9 @@ const projectRoot = join(__dirname, "..");
 
 const CV_OWNER = "kyleyhw";
 const CV_REPO = "kyle_wong_cv";
+// Built PDFs are committed only on the variant branches (industry,
+// academic, ...); `main` holds just the LaTeX source.
+const CV_REF = "industry";
 const CV_PATTERN = /^kyle_wong_cv_.+_industry\.pdf$/;
 const OUT_PATH = join(projectRoot, "public", "cv.pdf");
 
@@ -40,7 +43,7 @@ async function main() {
   const octokit = new Octokit(token ? { auth: token } : {});
 
   console.log(
-    `[sync:cv] Resolving latest CV from ${CV_OWNER}/${CV_REPO}${token ? " (authenticated)" : ""}`,
+    `[sync:cv] Resolving latest CV from ${CV_OWNER}/${CV_REPO}@${CV_REF}${token ? " (authenticated)" : ""}`,
   );
 
   // List candidate PDFs at the repo root.
@@ -48,6 +51,7 @@ async function main() {
     owner: CV_OWNER,
     repo: CV_REPO,
     path: "",
+    ref: CV_REF,
   });
   if (!Array.isArray(contents)) {
     throw new Error("Expected a directory listing at the repo root");
@@ -71,6 +75,7 @@ async function main() {
         owner: CV_OWNER,
         repo: CV_REPO,
         path: item.name,
+        sha: CV_REF,
         per_page: 1,
       });
       const date = commits[0]?.commit?.committer?.date ?? "";

@@ -76,7 +76,7 @@
 html {
   background-color: var(--bg);
   color: var(--fg);
-  font-family: var(--font-sans);
+  font-family: var(--font-serif);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   transition: background-color 300ms ease, color 300ms ease;
@@ -94,41 +94,6 @@ body {
   position: relative;
 }
 
-/* Quiet top atmospheric sheen so the background reads as an
-   intentional editorial surface rather than a flat hex fill. */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background: radial-gradient(
-    ellipse 80% 42% at 50% -12%,
-    color-mix(in srgb, var(--accent) 4%, transparent),
-    transparent 68%
-  );
-}
-
-/* Hairline reading-progress thread pinned to the top viewport edge. */
-.scroll-progress {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 1.5px;
-  z-index: 40;
-  pointer-events: none;
-  transform-origin: left center;
-  transform: scaleX(var(--scroll-progress, 0));
-  background: var(--accent);
-  opacity: 0.55;
-  will-change: transform;
-}
-
-html[data-intro-active="true"] .scroll-progress {
-  opacity: 0;
-}
-
 /* Hide scrollbars cleanly on the mobile horizontal nav strip. */
 .no-scrollbar {
   scrollbar-width: none;
@@ -143,9 +108,13 @@ html[data-intro-active="true"] .scroll-progress {
   color: var(--bg);
 }
 
-a {
-  color: var(--accent);
-  text-decoration: none;
+/* In @layer base so Tailwind utilities (text-fg-muted etc.) on links win;
+   unlayered CSS would override every layered utility. */
+@layer base {
+  a {
+    color: var(--accent);
+    text-decoration: none;
+  }
 }
 
 /* ============================================================
