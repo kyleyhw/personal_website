@@ -5,7 +5,7 @@ Source for **[kyleyhw.github.io/personal_website](https://kyleyhw.github.io/pers
 Static [Astro](https://astro.build) site with Markdown content collections,
 tokenised [Tailwind v4](https://tailwindcss.com) design system (warm light
 palette + dark mode toggle), Fraunces / JetBrains Mono typography, an
-animated glyph-field background that shimmers around the cursor, and
+animated glyph background showing a Zel'dovich cosmic web, and
 build-time syncs for GitHub project metadata and the latest CV PDF. Deployed to GitHub Pages via a workflow that
 fires on every push to `master`.
 
@@ -43,7 +43,7 @@ personal_website/
 │   │   └── fetch-cv.mjs             # prebuild: latest CV PDF from kyle_wong_cv@industry
 │   ├── docs/
 │   │   ├── DEPLOY.md                # full deployment notes
-│   │   └── CURSOR_FIELD.md          # glyph-field maths, rendering, constants
+│   │   └── CURSOR_FIELD.md          # cosmic-web background: physics, algorithm, constants
 │   ├── astro.config.mjs
 │   └── package.json
 ├── .github/workflows/deploy.yml     # GH Pages CI/CD
@@ -58,8 +58,8 @@ personal_website/
 - [`site-v2/docs/DEPLOY.md`](./site-v2/docs/DEPLOY.md) — GitHub Pages
   deployment, custom domain migration, failure modes.
 - [`site-v2/docs/CURSOR_FIELD.md`](./site-v2/docs/CURSOR_FIELD.md) — the
-  animated glyph background: flow and diffusion equations, stability
-  condition, rendering strategy, and the reasoning behind each constant.
+  animated glyph background: Zel'dovich cosmic web, calibration,
+  readability mask, rendering/latency strategy, and each constant.
 
 ## Quick start
 

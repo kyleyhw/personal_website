@@ -4,7 +4,7 @@ Astro static build for [kyleyhw.github.io/personal_website](https://kyleyhw.gith
 
 Top-level project overview lives in
 [`../README.md`](../README.md); deployment details in
-[`./docs/DEPLOY.md`](./docs/DEPLOY.md); the animated background in
+[`./docs/DEPLOY.md`](./docs/DEPLOY.md); the cosmic-web background in
 [`./docs/CURSOR_FIELD.md`](./docs/CURSOR_FIELD.md). This file documents
 `site-v2/`-local commands only.
 
