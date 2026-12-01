@@ -1,0 +1,266 @@
+---
+/* ============================================================
+   /background — explanation of the animated background.
+   Equations are rendered to static HTML at build time with
+   KaTeX (no math JavaScript ships to the browser); only the
+   KaTeX stylesheet and fonts load, on this page only.
+   ============================================================ */
+import katex from "katex";
+import "katex/dist/katex.min.css";
+import Layout from "../layouts/Layout.astro";
+import Section from "../components/Section.astro";
+import ThemeToggle from "../components/ThemeToggle.astro";
+
+// Inline math; `after` (trailing punctuation) is kept on the same line as the formula.
+const m = (tex: string, after = ""): string =>
+  `<span class="whitespace-nowrap">${katex.renderToString(tex, { throwOnError: true })}${after}</span>`;
+const M = (tex: string): string =>
+  katex.renderToString(tex, { displayMode: true, throwOnError: true });
+
+const home = (import.meta.env.BASE_URL + "/").replace(/\/+/g, "/");
+
+const prose = [
+  "max-w-2xl text-fg-muted text-[0.98rem] leading-[1.75]",
+  "[&>p]:mb-5 [&>p:last-child]:mb-0",
+  "[&_strong]:text-fg [&_strong]:font-medium",
+  "[&_.katex-display]:my-6 [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden [&_.katex-display]:py-1",
+  "[&_.katex]:text-fg [&_.katex]:text-[1.02em]",
+  "[&_ul]:space-y-2 [&_ul]:pl-5 [&_ul]:list-disc [&_ul]:marker:text-accent/70 [&_ul]:mb-5",
+].join(" ");
+---
+
+<Layout
+  title="The background — Kyle Wong"
+  description="The physics behind the site's background: a Zel'dovich cosmic web, gravitationally lensed by the cursor and the profile photo."
+>
+  <div id="top" class="relative z-10 mx-auto max-w-3xl px-6 md:px-12 py-14 md:py-20">
+    <header class="mb-16 flex items-center justify-between gap-4">
+      <a
+        href={home}
+        class="inline-flex items-center gap-2 font-mono text-xs uppercase tracking-[0.14em] text-accent"
+      >
+        <span aria-hidden="true">←</span>
+        <span>Kyle Wong</span>
+      </a>
+      <ThemeToggle />
+    </header>
+
+    <h1 class="serif-display font-serif font-medium text-4xl md:text-5xl leading-[1.08] tracking-tight text-fg mb-5">
+      The background
+    </h1>
+    <p class="max-w-2xl font-serif italic text-lg text-fg-muted mb-16">
+      A two-dimensional cosmic web, formed by the Zel'dovich approximation
+      and gravitationally lensed by your cursor and the profile photo.
+    </p>
+
+    <main class="space-y-20 pb-16">
+      <Section id="overview" label="What you are seeing">
+        <div class={prose}>
+          <p>
+            Behind the page is a grid of monospace glyphs whose density traces
+            a <strong>cosmic web</strong>: empty voids, thin filaments and
+            dense nodes, the large-scale pattern into which matter collapses
+            under gravity. Each visit draws a new random universe; it breathes
+            and drifts slowly.
+          </p>
+          <p>
+            Your <strong>cursor</strong> and the <strong>profile photo</strong>
+            are point-mass <strong>gravitational lenses</strong>. The web is
+            deflected around them, and where the magnification of background
+            sources diverges an <strong>Einstein ring</strong> appears, drawn
+            as short strokes aligned with the gravitational shear. The cursor's
+            ring is orange; it grows while the cursor moves and fades when it
+            rests.
+          </p>
+          <p>
+            On load, the web condenses out of a uniform lattice — the
+            homogeneous early universe — while the photo fades in, acquires
+            its mass, and its ring settles around it.
+          </p>
+        </div>
+      </Section>
+
+      <Section id="web" label="The cosmic web">
+        <div class={prose}>
+          <p>
+            The web is generated with the <strong>Zel'dovich approximation</strong>
+            <a href="#ref-1">[1]</a>, the first-order Lagrangian theory of
+            gravitational collapse. Particles start on a uniform grid of
+            Lagrangian positions <Fragment set:html={m("\\mathbf q")} /> and
+            move on straight lines,
+          </p>
+          <Fragment set:html={M("\\begin{gathered} \\mathbf x(\\mathbf q, t) = \\mathbf q + D(t)\\,\\boldsymbol\\psi(\\mathbf q), \\\\ \\boldsymbol\\psi = -\\nabla_{\\mathbf q}\\phi, \\qquad \\nabla^2_{\\mathbf q}\\phi = \\delta_L(\\mathbf q), \\end{gathered}")} />
+          <p>
+            where <Fragment set:html={m("D(t)")} /> is the linear growth factor
+            and <Fragment set:html={m("\\delta_L")} /> the linear density
+            contrast. Mass conservation,
+            <Fragment set:html={m("\\rho\\,d^2x = \\bar\\rho\\,d^2q", ",")} />
+            gives the density
+          </p>
+          <Fragment set:html={M("\\frac{\\rho}{\\bar\\rho} = \\frac{1}{\\left|\\det\\!\\left(\\mathbf I - D\\,\\mathbf T\\right)\\right|}, \\qquad T_{ij} = \\partial_i\\partial_j\\phi .")} />
+          <p>
+            To first order this is <Fragment set:html={m("1 + D\\,\\delta_L", ",")} />
+            since <Fragment set:html={m("\\operatorname{tr}\\mathbf T = \\delta_L", ".")} />
+            Collapse is anisotropic: an element first shell-crosses along the
+            axis of the largest tidal eigenvalue
+            <Fragment set:html={m("\\lambda_1", ",")} /> when
+            <Fragment set:html={m("D\\lambda_1 = 1", ",")} /> forming sheets
+            ("pancakes") and, where they intersect, filaments. In two
+            dimensions the sheets are the filaments you see, and their
+            intersections are the nodes.
+          </p>
+          <p>
+            The initial field is a sum of 80 Fourier modes with random phases
+            in a periodic box of side <Fragment set:html={m("L", ",")} />
+          </p>
+          <Fragment set:html={M("\\begin{gathered} \\delta_L(\\mathbf q) = \\sum_m a_m \\cos(\\mathbf k_m \\cdot \\mathbf q + \\varphi_m), \\\\ \\mathbf k_m = \\tfrac{2\\pi}{L}\\,\\mathbf n_m,\\ \\ \\mathbf n_m \\in \\mathbb Z^2, \\qquad a_m = \\sqrt{P(k_m)}, \\end{gathered}")} />
+          <p>
+            with a red spectrum <Fragment set:html={m("P(k) \\propto k^{-1} e^{-(k/k_c)^2}")} />
+            so that large filaments dominate. Solving
+            <Fragment set:html={m("\\nabla^2\\phi = \\delta_L")} /> mode by mode
+            gives the displacement and tidal tensor in closed form:
+          </p>
+          <Fragment set:html={M("\\begin{gathered} \\boldsymbol\\psi = -\\sum_m a_m \\frac{\\mathbf k_m}{k_m^2} \\sin(\\mathbf k_m\\!\\cdot\\mathbf q + \\varphi_m), \\\\ T_{ij} = \\sum_m a_m \\frac{k_{m,i}\\,k_{m,j}}{k_m^2} \\cos(\\mathbf k_m\\!\\cdot\\mathbf q + \\varphi_m). \\end{gathered}")} />
+          <p>
+            The normalisation of <Fragment set:html={m("P(k)")} /> is arbitrary,
+            so <Fragment set:html={m("D")} /> is calibrated from the field
+            itself: it is chosen so that 15% of particles are past first shell
+            crossing, which gives a connected web around empty voids. The
+            particles are deposited on the grid with cloud-in-cell weights,
+            smoothed with a 1-2-1 binomial kernel, and the density is mapped to
+            glyphs: blank in voids, <code>· : - +</code> along filaments,
+            <code>* #</code> at nodes.
+          </p>
+        </div>
+      </Section>
+
+      <Section id="lensing" label="Gravitational lensing">
+        <div class={prose}>
+          <p>
+            Each lens is a thin, softened point mass. With
+            <Fragment set:html={m("\\mathbf r = \\boldsymbol\\theta - \\boldsymbol\\theta_k")} />
+            and <Fragment set:html={m("s = r^2 + r_c^2", ",")} /> its reduced
+            deflection is
+          </p>
+          <Fragment set:html={M("\\boldsymbol\\alpha_k(\\boldsymbol\\theta) = w(r)\\,\\theta_{E,k}^2\\,\\frac{\\mathbf r}{s},")} />
+          <p>
+            where <Fragment set:html={m("\\theta_E")} /> is the Einstein radius,
+            <Fragment set:html={m("r_c")} /> a small core, and
+            <Fragment set:html={m("w")} /> a smooth truncation beyond
+            <Fragment set:html={m("2\\theta_E")} /> that keeps each lens local
+            (the screen analogue of a tidally truncated halo). In the
+            thin-lens, weak-field limit deflections add, giving the lens
+            equation <a href="#ref-2">[2]</a>
+          </p>
+          <Fragment set:html={M("\\boldsymbol\\beta = \\boldsymbol\\theta - \\sum_k \\boldsymbol\\alpha_k(\\boldsymbol\\theta).")} />
+          <p>
+            The page is rendered by <strong>backward ray-tracing</strong>: each
+            glyph at image position <Fragment set:html={m("\\boldsymbol\\theta")} />
+            shows the web at its source position
+            <Fragment set:html={m("\\boldsymbol\\beta", ".")} /> This never requires
+            inverting the lens equation and handles any number of lenses. The
+            web is an extended source, so its surface brightness is conserved:
+            lensing moves and stretches structure without brightening it.
+          </p>
+          <p>
+            The photo's mass is proportional to its area,
+            <Fragment set:html={m("\\theta_E = \\sqrt{0.5\\,wh}", ".")} /> The cursor's
+            mass grows while it moves and decays at rest; the radius follows as
+            <Fragment set:html={m("\\theta_E \\propto \\sqrt{M}", ".")} />
+          </p>
+        </div>
+      </Section>
+
+      <Section id="rings" label="Einstein rings">
+        <div class={prose}>
+          <p>
+            Because surface brightness is conserved, a smooth region looks the
+            same lensed or not. The ring is therefore drawn from a second,
+            physically separate population: every cell also carries a faint,
+            unresolved background galaxy — a <em>point</em> source, whose flux
+            does scale with the magnification
+          </p>
+          <Fragment set:html={M("\\begin{gathered} \\mu = \\frac{1}{|\\det\\mathbf A|}, \\\\ \\mathbf A = \\frac{\\partial\\boldsymbol\\beta}{\\partial\\boldsymbol\\theta} = \\mathbf I - \\sum_k \\frac{\\theta_{E,k}^2}{s}\\left(\\delta_{ij} - \\frac{2 r_i r_j}{s}\\right). \\end{gathered}")} />
+          <p>
+            For a point lens <Fragment set:html={m("\\mu = \\left|1 - (\\theta_E/\\theta)^4\\right|^{-1}", ",")} />
+            which diverges on the critical curve
+            <Fragment set:html={m("\\theta = \\theta_E", ".")} /> Near it,
+          </p>
+          <Fragment set:html={M("\\mu \\approx \\frac{\\theta_E}{4\\,|\\theta - \\theta_E|},")} />
+          <p>
+            so the region above a magnification threshold is an annulus whose
+            width grows with <Fragment set:html={m("\\theta_E", ";")} /> the threshold
+            is scaled with each lens so every ring has the same width on
+            screen. Inside the annulus each cell draws a short stroke — a
+            <strong>shear whisker</strong>, as in plots of weak-lensing shear
+            <a href="#ref-3">[3]</a> — along the stretch direction, the
+            eigenvector of <Fragment set:html={m("\\mathbf A")} /> with the
+            smaller eigenvalue. For a point lens that direction is tangential,
+            so the whiskers trace the ring; their opacity rises with
+            <Fragment set:html={m("\\ln\\mu", ",")} /> brightest on the critical
+            curve.
+          </p>
+        </div>
+      </Section>
+
+      <Section id="implementation" label="Implementation">
+        <div class={prose}>
+          <ul>
+            <li>
+              <strong>Sprites, not text.</strong> Every glyph and whisker is
+              rasterised once into an atlas with its colour and opacity baked
+              in; frames are composed by copying sprites, and only cells whose
+              sprite changed are redrawn.
+            </li>
+            <li>
+              <strong>Cached lens field.</strong> The photo moves only on
+              scroll, so its deflection and Jacobian are cached per cell; only
+              the cursor is evaluated live.
+            </li>
+            <li>
+              <strong>Readability mask.</strong> Text line boxes are measured
+              outside the animation loop and turned into a low-resolution mask
+              that fades the glyphs under text.
+            </li>
+            <li>
+              <strong>Latency.</strong> Setup runs in slices of at most 4 ms so
+              loading never blocks input; the per-frame script takes about
+              1–2 ms. Reduced-motion users get a single static frame.
+            </li>
+          </ul>
+          <p>
+            Source and a fuller derivation:
+            <a href="https://github.com/kyleyhw/personal_website/blob/master/site-v2/docs/CURSOR_FIELD.md">docs/CURSOR_FIELD.md</a>.
+          </p>
+        </div>
+      </Section>
+
+      <Section id="references" label="References">
+        <ol class="entry-list">
+          <li id="ref-1" class="py-4">
+            <p class="entry-body">
+              [1] Zel'dovich, Ya. B. (1970). <em>Gravitational instability: an
+              approximate theory for large density perturbations.</em> Astronomy
+              and Astrophysics, 5, 84–89.
+              <a href="https://ui.adsabs.harvard.edu/abs/1970A&A.....5...84Z">ADS</a>
+            </p>
+          </li>
+          <li id="ref-2" class="py-4">
+            <p class="entry-body">
+              [2] Schneider, P., Ehlers, J. &amp; Falco, E. E. (1992).
+              <em>Gravitational Lenses.</em> Springer, Berlin.
+              <a href="https://doi.org/10.1007/978-3-662-03758-4">DOI</a>
+            </p>
+          </li>
+          <li id="ref-3" class="py-4">
+            <p class="entry-body">
+              [3] Bartelmann, M. &amp; Schneider, P. (2001). <em>Weak
+              gravitational lensing.</em> Physics Reports, 340, 291–472.
+              <a href="https://doi.org/10.1016/S0370-1573(00)00082-X">DOI</a>
+            </p>
+          </li>
+        </ol>
+      </Section>
+    </main>
+  </div>
+</Layout>

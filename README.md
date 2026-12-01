@@ -38,6 +38,7 @@ personal_website/
 │   │   ├── content.config.ts        # zod schemas per collection
 │   │   ├── layouts/Layout.astro
 │   │   ├── pages/index.astro        # single-page site; also scans public/climbing/
+│   │   ├── pages/background.astro   # explanation of the background (KaTeX, build-time)
 │   │   └── styles/global.css        # CSS-variable tokens, @theme, motion layer
 │   ├── scripts/
 │   │   ├── fetch-github-repos.mjs   # prebuild GitHub API sync
@@ -58,6 +59,9 @@ personal_website/
 
 - [`site-v2/docs/DEPLOY.md`](./site-v2/docs/DEPLOY.md) — GitHub Pages
   deployment, custom domain migration, failure modes.
+- [`/background`](https://kyleyhw.github.io/personal_website/background/) — the
+  visitor-facing explanation page (linked from the site footer), with
+  equations rendered at build time by KaTeX.
 - [`site-v2/docs/CURSOR_FIELD.md`](./site-v2/docs/CURSOR_FIELD.md) — the
   animated glyph background: Zel'dovich cosmic web, gravitational
   lensing and Einstein rings, calibration, readability mask, rendering/latency strategy, and each constant.

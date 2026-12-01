@@ -10,6 +10,10 @@ radii. On load the web condenses out of a uniform lattice while the
 photo fades in and acquires its ring (see [Opening sequence](#opening-sequence)).
 A readability mask fades the glyphs wherever text sits on top of them.
 
+A visitor-facing version of this document, with equations rendered at
+build time by KaTeX, is the site page `src/pages/background.astro`
+(`/background/`, linked from the footer).
+
 ```
       ·:+-:·             ·-:  ·-:          ::·      voids     → blank
       ·-*+:·             ·-:  :+:          ·:··:--·  filaments → · : - +
