@@ -5,7 +5,8 @@ Source for **[kyleyhw.github.io/personal_website](https://kyleyhw.github.io/pers
 Static [Astro](https://astro.build) site with Markdown content collections,
 tokenised [Tailwind v4](https://tailwindcss.com) design system (warm light
 palette + dark mode toggle), Fraunces / JetBrains Mono typography, an
-animated glyph background showing a Zel'dovich cosmic web, and
+animated glyph background showing a Zel'dovich cosmic web lensed by
+the cursor and page elements, and
 build-time syncs for GitHub project metadata and the latest CV PDF. Deployed to GitHub Pages via a workflow that
 fires on every push to `master`.
 
@@ -58,8 +59,8 @@ personal_website/
 - [`site-v2/docs/DEPLOY.md`](./site-v2/docs/DEPLOY.md) — GitHub Pages
   deployment, custom domain migration, failure modes.
 - [`site-v2/docs/CURSOR_FIELD.md`](./site-v2/docs/CURSOR_FIELD.md) — the
-  animated glyph background: Zel'dovich cosmic web, calibration,
-  readability mask, rendering/latency strategy, and each constant.
+  animated glyph background: Zel'dovich cosmic web, gravitational
+  lensing and Einstein rings, calibration, readability mask, rendering/latency strategy, and each constant.
 
 ## Quick start
 
