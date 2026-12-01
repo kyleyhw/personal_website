@@ -1,172 +1,165 @@
-# Cursor glyph field
+# Background field: a 2-D cosmic web
 
-`src/components/CursorGlyphField.astro` draws an animated field of
-monospace glyphs behind the page. A slow "fluid" pattern of character
-density drifts across the whole screen; around the cursor, characters
-shimmer (re-draw at random) and tint toward the accent colour, leaving a
-wake that spreads and fades. The intro screen shows the field at full
-strength; behind the reading content the background flow is damped and
-the shimmer is capped at half opacity so body text stays legible.
+`src/components/CursorGlyphField.astro` draws a slowly evolving 2-D
+**cosmic web** — voids, filaments and nodes — as monospace glyph density
+behind the page. The web is generated with the **Zel'dovich
+approximation** from a random Gaussian density field, and a readability
+mask fades the glyphs wherever text sits on top of them.
 
 ```
-  ·  ·  :  -  +  *  +  -  :  ·  ·        background flow F: density ramp
-  ·  :  -  +  *  *  +  -  :  ·            drifting in curled bands
-  :  -  +  [  %  1  &  +  -  :  ·
-  -  +  {  #  0  >  $  /  +  -  :         cursor wake E: random code-like
-  -  +  ~  @  ▲  \  }  =  +  -  :         glyphs, orange near the cursor,
-  :  -  +  <  ]  ^  +  -  :  ·            fading and diffusing behind it
+      ·:+-:·             ·-:  ·-:          ::·      voids     → blank
+      ·-*+:·             ·-:  :+:          ·:··:--·  filaments → · : - +
+      ·--:·               :·  -+-          ····:++-  nodes     → * #
+  ·:--··                 ··  ·-+:            ·:--:
+ ·-+*-:::··               ·:· ·-+:   ·-+-
+ ·-++---::···          ··+*+:·:-:    ·+*+
 ```
 
-Every grid cell $(i,j)$ at position $\mathbf{x}_{ij}$ (spacing $h$ px)
-is driven by two scalar fields.
+## Physics
 
-## Background flow
+### Zel'dovich approximation
 
-The flow is a domain-warped interference pattern. With
-$u = x/L,\ v = y/L$ and $w = \omega t$, one layer is
-
-$$
-u' = u + a\sin(2\pi\cdot 0.7\,v + 0.6w),\qquad
-v' = v + a\sin(2\pi\cdot 0.9\,u - 0.5w)
-$$
+Particles start on a uniform Lagrangian grid $\mathbf q$ and move on
+straight lines
 
 $$
-F_1(u,v,w) = \tfrac12 + \tfrac12\,\sin(2\pi u' + w)\,\cos(2\pi v' - 0.8w) \in [0,1].
+\mathbf x(\mathbf q, t) = \mathbf q + D(t)\,\boldsymbol\psi(\mathbf q),
+\qquad \boldsymbol\psi = -\nabla_{\mathbf q}\phi,
+\qquad \nabla^2_{\mathbf q}\phi = \delta_L(\mathbf q),
 $$
 
-Without the warp, $F_1$ is a rigid lattice of blobs translating
-diagonally. Displacing each coordinate by a sinusoid of the *other*
-coordinate bends the level sets into drifting, curling bands — the
-appearance of slowly advected dye, at the cost of a few `sin` calls per
-cell instead of a Navier–Stokes solve. A second layer, rotated by
-$\theta \approx 37^\circ$ ($\cos\theta = 0.8$, $\sin\theta = 0.6$),
-scaled to $0.62L$ and running $1.3\times$ faster, breaks the regularity
-of the band spacing:
+where $D(t)$ is the linear growth factor and $\delta_L$ the linear
+density contrast [[1]](#ref-zeldovich-1970). Mass conservation,
+$\rho(\mathbf x)\,d^2x = \bar\rho\,d^2q$, gives the density
 
 $$
-F = 0.6\,F_1(u, v, w) + 0.4\,F_1\!\left(\tfrac{R_\theta(u,v)}{0.62} + \delta,\ 1.3w\right).
+\frac{\rho}{\bar\rho} = \frac{1}{\left|\det\!\big(\mathbf I - D\,\mathbf T\big)\right|},
+\qquad T_{ij} = \partial_i\partial_j\phi ,
 $$
 
-$F$ is quantised into an 8-level density ramp
-`[" ", " ", "·", "·", ":", "-", "+", "*"]` with increasing opacity. The
-two blank levels leave about a quarter of the cells empty, so the bands
-read as shapes rather than as uniform texture.
+so $\rho/\bar\rho \approx 1 + D\,\delta_L$ at first order (since
+$\operatorname{tr}\mathbf T = \nabla^2\phi = \delta_L$). Collapse is
+anisotropic: a fluid element first shell-crosses along the eigenvector
+of the largest tidal eigenvalue $\lambda_1$, when $D\lambda_1 = 1$,
+forming sheets ("pancakes"), and filaments where these intersect. In 2-D
+the sheets are the filaments seen on screen and their intersections are
+the nodes.
 
-## Cursor wake
+### Initial conditions
 
-The wake is a dye field $E$ obeying diffusion with decay and a source,
-
-$$
-\partial_t E = D\nabla^2 E - \frac{E}{\tau} + S,
-$$
-
-integrated with explicit (forward) Euler on the glyph grid using the
-5-point Laplacian:
+$\delta_L$ is a sum of $M = 80$ Fourier modes in a periodic box of side
+$L$,
 
 $$
-E^{n+1}_{ij} = e^{-\Delta t/\tau}\Big[E^n_{ij} + \kappa\big(E^n_{i+1,j} + E^n_{i-1,j} + E^n_{i,j+1} + E^n_{i,j-1} - 4E^n_{ij}\big)\Big] + S^n_{ij},
-\qquad \kappa = \frac{D\,\Delta t}{h^2}.
+\delta_L(\mathbf q) = \sum_m a_m\cos(\mathbf k_m\!\cdot\mathbf q + \varphi_m),
+\qquad \mathbf k_m = \frac{2\pi}{L}\,\mathbf n_m,\ \ \mathbf n_m \in \mathbb Z^2,
 $$
 
-Von Neumann analysis of the explicit 2-D diffusion step gives the
-amplification factor $g(k) = 1 - 4\kappa\left[\sin^2(k_xh/2) + \sin^2(k_yh/2)\right]$,
-which satisfies $|g| \le 1$ for all wavenumbers iff $\kappa \le 1/4$.
-The code uses $\kappa = 0.06$: each step adds $2\kappa h^2$ to the
-per-axis variance, so over the ~20 frames of a moving wake it spreads by
-$\sigma_d \approx \sqrt{2\kappa n}\,h \approx 1.5$ cells — enough to
-look fluid without bloating the wake. The decay is applied as
-$e^{-\Delta t/\tau}$ with the measured frame time $\Delta t$, so the
-wake fades in the same wall-clock time on 60 Hz and 120 Hz displays.
-
-The decay time depends on cursor speed,
+with random phases $\varphi_m$ and amplitudes $a_m = \sqrt{P(k_m)}$ from
+a red spectrum with a small-scale cutoff,
+$P(k) \propto k^{-1} e^{-(k/k_c)^2}$. Integer wavevectors make the box
+exactly periodic. Solving $\nabla^2\phi = \delta_L$ mode by mode gives
+closed forms for the displacement and the tidal tensor:
 
 $$
-\tau(|\mathbf{v}|) = \tau_\text{idle} + (\tau_\text{move} - \tau_\text{idle})\min\!\big(1, |\mathbf{v}|/v_\text{ref}\big),
+\boldsymbol\psi = -\sum_m a_m\frac{\mathbf k_m}{k_m^2}\sin(\mathbf k_m\!\cdot\mathbf q+\varphi_m),
+\qquad
+T_{ij} = \sum_m a_m\frac{k_{m,i}k_{m,j}}{k_m^2}\cos(\mathbf k_m\!\cdot\mathbf q+\varphi_m).
 $$
 
-short while the cursor moves (a compact trail) and long once it rests,
-so a stopped cursor's wake fades out gently instead of vanishing.
-Grid edges use clamped neighbours (zero-flux boundary).
+The largest eigenvalue of the symmetric $2\times2$ tensor is
+$\lambda_1 = \tfrac12(T_{xx}+T_{yy}) + \sqrt{\tfrac14(T_{xx}-T_{yy})^2 + T_{xy}^2}$.
 
-The source is a Gaussian stamp at the smoothed cursor position
-$\mathbf{p}$, truncated at $3\sigma$ (which retains $1 - e^{-9/2}
-\approx 98.9\%$ of a 2-D Gaussian's mass), with strength proportional
-to cursor speed $|\mathbf{v}|$:
+### Calibration of $D$
 
-$$
-S_{ij} = s_1\min\!\big(1, |\mathbf{v}|/v_\text{ref}\big)
-\exp\!\left(-\frac{|\mathbf{x}_{ij} - \mathbf{p}|^2}{2\sigma^2}\right),
-\qquad E \leftarrow \min(E, E_\text{max}).
-$$
+The overall normalisation of $P(k)$ is arbitrary, so $D$ is set from
+the field itself: $D_\ast = 1/\lambda_1^{(0.85)}$, where
+$\lambda_1^{(0.85)}$ is the 85th percentile of $\lambda_1$ over all
+particles. Exactly 15 % of particles are then past first shell
+crossing — a developed web with connected filaments around empty
+voids. (At 1 %, the field is nearly linear and shows only isolated
+clumps; this was tested offline by rendering the density as ASCII.)
+In time, $D(t) = D_\ast\,[1 + 0.06\sin(2\pi t/37\,\mathrm s)]$ breathes
+gently, and the web drifts at a few px/s.
 
-A resting cursor therefore injects nothing. Pointer events whose screen
-coordinates have not changed are discarded, so scrolling under a still
-mouse (which can fire synthetic pointer events) never re-lights the
-wake. For a Gaussian peak $E_0$ the visible radius is
-$\sigma\sqrt{2\ln(E_0/\varepsilon)}$ — about 40 px with the values
-below.
+## Algorithm
 
-The cursor position itself is low-pass filtered with time constant
-60 ms, $\mathbf{p} \leftarrow \mathbf{p} + (1 - e^{-\Delta t/0.06})(\mathbf{p}_\text{raw} - \mathbf{p})$,
-and $\mathbf{v}$ is the finite difference of the filtered position.
+1. **Setup (once).** One particle per glyph cell in a box of
+   $N_B\times N_B$ cells, $N_B$ from the *screen* size so mobile
+   address-bar resizes never regenerate the universe. $\boldsymbol\psi$
+   and $\lambda_1$ are evaluated per particle (≈ 80 × 11k sin/cos
+   pairs) in main-thread slices of at most 4 ms across animation
+   frames, so loading never blocks input; the web fades in when done.
+   The seed comes from `crypto.getRandomValues` into a mulberry32
+   generator — a new universe on every visit.
+2. **Density (per frame).** Particles are moved to
+   $\mathbf q + D\boldsymbol\psi$ and deposited on the periodic grid
+   with cloud-in-cell (bilinear) weights; the result has mean 1.
+3. **Smoothing.** One separable 1-2-1 binomial pass. With one particle
+   per cell, compressed regions put particles on alternating cells,
+   which shows up as stippled `· · ·` rows in the voids; the binomial
+   kernel removes that aliasing and keeps filaments continuous.
+4. **Glyphs.** Each screen cell samples $\rho/\bar\rho$ bilinearly at
+   its (drifting) position and maps it through thresholds
+   $[0.9, 1.15, 1.4, 1.8, 2.4, 3.2, 4.4]$ onto the ramp
+   `" ·:·:-+*#"` — blank below 0.9 (voids, ≈ 58 % of cells), `*`/`#`
+   at nodes.
 
-## Shimmer
+## Readability mask
 
-A cell with $E > \varepsilon$ is drawn from a code-like character set
-(`01<>/\{}[]=+*#%&$@~^`) instead of the density ramp. Each frame its
-character is replaced with probability
+Text line boxes are measured with `Range.getClientRects()` over every
+visible text node — but only on load, resize, font load, intro teardown
+and 400 ms after scrolling stops. Rects are cached in document
+coordinates (viewport coordinates for text inside sticky/fixed
+containers such as the sidebar), so during scrolling the loop only
+offsets them by `scrollY` and never reads layout. Each glyph cell gets
+an attenuation step from its Chebyshev distance $d$ to the nearest line
+box:
 
-$$
-P_\text{swap} = 1 - e^{-rE\,\Delta t},
-$$
+| $d$ | ≤ 0.25 S | ≤ 0.75 S | ≤ 1.25 S | farther |
+|---|---|---|---|---|
+| opacity × | 0.15 | 0.3 | 0.55 | 1 |
 
-i.e. swaps form a Poisson process with rate $rE$: hot cells near the
-cursor flicker quickly, cooling cells settle. Colour is interpolated
-linearly from the ink colour to the accent with mixing weight
-$\min(1, 1.4E)$, and opacity rises as $\min(\text{cap}, 0.12 + 0.85E)$.
+The steps are baked into the glyph atlas, so masking costs no extra
+draw.
 
-## Rendering
+## Rendering and latency
 
-- **Glyph atlas.** Every distinct sprite (7 ramp glyphs, plus 21
-  shimmer characters × 8 quantised energy levels) is rasterised once
-  into an offscreen canvas with its colour and opacity baked in, and
-  rebuilt only when the theme, device-pixel ratio or web fonts change.
-  Frames are composed with `drawImage` blits at integer device-pixel
-  positions, which keeps glyphs crisp.
-- **Incremental background.** The background layer lives on its own
-  offscreen canvas. Each frame recomputes every cell's ramp level
-  (about 0.6 ms of arithmetic for ~4k cells) but clears and re-blits
-  only cells whose level changed. The flow cycle is ~29 s, so a few
-  percent of cells change per frame. Hot cells are blank on this layer
-  and drawn on top.
-- **Measured cost.** In headless Chromium (software rendering,
-  1440 × 900), the animation callback takes a median 2.1 ms (p95
-  4.5 ms) at device-pixel ratio 1 and 2.7 ms at ratio 2, within a
-  16.7 ms frame budget.
-- **Visibility.** Only the visible variant renders (intro while the
-  welcome screen is up, ambient afterwards); hidden tabs stop the loop.
-  `prefers-reduced-motion: reduce` draws a single static frame of the
-  flow with no shimmer.
+- **Glyph atlas:** each (ramp level × mask step) sprite is rasterised
+  once with its colour and opacity baked in; frames are composed with
+  `drawImage` blits at integer device pixels.
+- **Incremental background:** cells are re-blitted only when their
+  sprite changes; the web moves slowly, so few cells change per frame.
+- **One simulation, two canvases:** the intro overlay and the page
+  background show identical frames, so the intro → page cross-fade is
+  seamless (glyph opacity $a\,o + a(1-o) = a$ for overlay opacity $o$).
+- **Measured cost** (headless Chromium, software rendering,
+  1440 × 900): animation callback median 0.7 ms (p95 1.1 ms) at
+  device-pixel ratio 1, 1.1 ms (p95 1.6 ms) at ratio 2.
+- `prefers-reduced-motion: reduce` draws one static frame (no drift or
+  breathing), re-rendered only when scrolling moves the mask.
 
 ## Constants
 
 | Constant | Value | Reason |
 |---|---|---|
-| `SPACING` | 18 px | Dense enough to read as a field; ~4k cells at 1440 × 900. |
-| `FONT_PX` | 11.5 px | ≈ 0.64 × spacing leaves visible gaps between glyphs. |
-| `FLOW_L` | 340 px | Band wavelength: ~4–5 bands across a laptop screen. |
-| `FLOW_WARP` $a$ | 0.28 | Above ~0.35 the bands tear into noise; below ~0.15 they look rigid. |
-| `FLOW_OMEGA` $\omega$ | 0.22 rad/s | Cycle $2\pi/\omega \approx 29$ s: drifting, not pulsing. |
-| `KAPPA` $\kappa$ | 0.06 | Stable ($\le 1/4$); limits diffusive spread to ~1.5 cells over a wake's life. |
-| `TAU_MOVE`, `TAU_IDLE` | 0.35 s, 1.2 s | Short trail while moving; after the cursor stops, a peak of ~0.3 decays to the 0.05 threshold in $1.2\ln 6 \approx 2$ s. |
-| `SIGMA` $\sigma$ | 18 px | Source radius ≈ 1 cell. |
-| `SRC_SPEED` $s_1$ | 0.3 | Source per frame at $v_\text{ref}$; zero when the cursor rests. |
-| `V_REF` | 900 px/s | Speed at which the source (and the short decay time) saturates. |
-| `E_MAX` | 0.9 | Caps the peak, which bounds the visible radius. |
-| `SHIMMER_RATE` $r$ | 22 Hz | At $E = 1$ a cell changes character ~22 times/s: a shimmer rather than a strobe. |
-| `E_EPS` $\varepsilon$ | 0.05 | Below this a cell reverts to the background flow; gives the wake a crisp edge. |
-| Ambient flow gain | 0.45 | Background flow strength behind text, relative to the intro. |
-| Ambient shimmer cap | 0.5 | Maximum shimmer opacity behind text; 0.9 on the intro. |
+| `S` | 18 px | Glyph spacing: dense enough to read as a field. |
+| `FONT_PX` | 11.5 px | ≈ 0.64 S leaves gaps between glyphs. |
+| `MODES` | 80 | 40 looked periodic; 80 gives branching filaments. Setup ≈ 20 ms, sliced. |
+| `WEB_SCALE` | 230 px | Typical void size ≈ 13 cells: several voids per screen. |
+| `K_CUT` | $2\pi/110$ px⁻¹ | Suppresses structure below ≈ 6 cells, which glyphs cannot resolve. |
+| `SPECTRAL_INDEX` | −1 | Red spectrum: large filaments dominate over small clumps. |
+| `CROSSING_QUANTILE`, `CROSSING_LEVEL` | 0.85, 1.0 | 15 % of particles shell-crossed (see Calibration). |
+| `BREATH_AMP`, `BREATH_PERIOD` | 6 %, 37 s | Perceptible life without visible pulsing. |
+| `DRIFT_X`, `DRIFT_Y` | 4.5, 1.8 px/s | Slow drift; a feature crosses the screen in minutes. |
+| `THRESH` | 0.9 … 4.4 | Voids blank; filaments graded; tuned on the ASCII render. |
+| `LEVEL_ALPHA` | 0.11 … 0.27 | Compressed range so filaments, not only nodes, are visible. |
+| `READ_GAIN` | 0.7 | Field opacity behind page content relative to the intro. |
+| `SLICE_MS` | 4 ms | Setup work per frame; keeps input latency unaffected. |
 
-Randomness (initial characters and Poisson swaps) uses the browser's
-`Math.random`.
+## References
+
+<span id="ref-zeldovich-1970">[1]</span> Zel'dovich, Ya. B. (1970).
+*Gravitational instability: an approximate theory for large density
+perturbations.* Astronomy and Astrophysics, 5, 84–89.
+[Link](https://ui.adsabs.harvard.edu/abs/1970A&A.....5...84Z)

@@ -1,29 +1,23 @@
 ---
 /* ============================================================
-   CursorGlyphField — animated monospace glyph field.
+   CursorGlyphField — a 2-D cosmic web rendered as monospace
+   glyph density (derivation in docs/CURSOR_FIELD.md).
 
-   Two scalar fields drive every grid cell (derivation in
-   docs/CURSOR_FIELD.md):
+   Source: Zel'dovich approximation. Particles on a Lagrangian
+   grid q move as x = q + D(t) ψ(q), ψ = −∇φ, ∇²φ = δ_L, with
+   δ_L a sum of random Fourier modes in a periodic box. Particle
+   positions are deposited onto the glyph grid (cloud-in-cell);
+   density maps onto a glyph ramp (voids blank, filaments and
+   nodes dense).
 
-   1. Background flow F(x, t) in [0, 1] — a domain-warped
-      sinusoidal interference pattern. Warping each coordinate by
-      a sinusoid of the other bends the level sets into drifting,
-      curling bands that read as slowly advected dye. F selects a
-      glyph from a density ramp and an opacity.
+   Readability: glyph opacity is attenuated over text line boxes
+   (measured outside the animation loop, cached in document
+   coordinates).
 
-   2. Cursor energy E_ij — a dye field obeying
-        dE/dt = D ∇²E − E/τ + S
-      integrated with explicit Euler on the glyph grid. S is a
-      Gaussian stamp at the cursor whose strength grows with
-      cursor speed, so motion leaves a diffusing wake. Cells with
-      E > 0 "shimmer": their character is re-drawn from a code-like
-      set as a Poisson process with rate ∝ E, and their colour is
-      blended toward the accent.
-
-   Variants: "intro" (behind the welcome screen, full strength)
-   and "ambient" (fixed behind the page, background flow damped
-   so body text stays legible). Only the visible layer renders.
-   Reduced-motion users get a single static frame.
+   Two canvases (intro overlay + page background) show the same
+   simulation, so the intro → page handoff is seamless. Only
+   visible canvases are composed. Reduced-motion users get a
+   single static frame.
    ============================================================ */
 interface Props {
   variant?: "intro" | "ambient";
@@ -47,56 +41,33 @@ const { variant = "ambient" } = Astro.props;
     window.__glyphFieldBooted = true;
 
     var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var root = document.documentElement;
 
-    // ---------- Tunable constants (rationale in docs/CURSOR_FIELD.md) ----------
-    var SPACING = 18; // px between glyph centres: dense enough to read as a field, ~4k cells at 1440x900
-    var FONT_PX = 11.5; // glyph size; ~0.64 of SPACING leaves visible gaps between glyphs
-    var FLOW_L = 340; // px, spatial wavelength of the flow pattern (~4-5 bands across a laptop screen)
-    var FLOW_WARP = 0.28; // warp amplitude in wavelengths; >0.35 tears bands into noise, <0.15 looks rigid
-    var FLOW_OMEGA = 0.22; // rad/s; one full cycle ≈ 29 s — slow enough to read as drifting, not pulsing
-    var KAPPA = 0.06; // diffusion number D·dt/h² (stable for κ ≤ 0.25); spreads the wake ~2 cells over its life
-    // Wake e-folding time depends on cursor speed: short while moving (compact trail),
-    // long once the cursor rests, so the wake fades out gently over ≈ 2 s.
-    var TAU_MOVE = 0.35; // s
-    var TAU_IDLE = 1.2; // s
-    var SIGMA = 18; // px, Gaussian source radius (~1 cell)
-    var SRC_SPEED = 0.3; // source strength per frame at reference speed
-    var V_REF = 900; // px/s, speed at which the source saturates
-    var E_MAX = 0.9; // energy clamp; keeps the visible radius small
-    var SHIMMER_RATE = 22; // Hz per unit energy for character re-draws (Poisson rate r·E)
-    var E_EPS = 0.05; // below this a cell is drawn as background flow
+    // ---------- Constants (rationale in docs/CURSOR_FIELD.md) ----------
+    var S = 18; // px between glyph centres
+    var FONT_PX = 11.5; // glyph size, ≈ 0.64 S
+    var MODES = 80; // Fourier modes in δ_L (more modes → less periodic, more branching)
+    var WEB_SCALE = 230; // px, typical web cell size (sets the central |k|)
+    var K_CUT = (2 * Math.PI) / 110; // small-scale cutoff of P(k), px⁻¹
+    var SPECTRAL_INDEX = -1; // P(k) ∝ k^n e^{-(k/k_c)²}: red, large filaments dominate
+    var CROSSING_QUANTILE = 0.85; // calibrate D on this quantile of λ_max …
+    var CROSSING_LEVEL = 1.0; // … so 15 % of particles have shell-crossed: a developed web
+    var BREATH_AMP = 0.06; // ±6 % slow oscillation of D
+    var BREATH_PERIOD = 37; // s
+    var DRIFT_X = 4.5, DRIFT_Y = 1.8; // px/s, slow drift of the web
+    var SLICE_MS = 4; // max main-thread time per setup slice
+    var FADE_IN = 1.2; // s, fade-in once the universe is ready
+    var READ_GAIN = 0.7; // field opacity behind page content (intro = 1)
 
-    // Two blank levels so ~25% of cells are empty and the bands read as shapes.
-    var RAMP = [" ", " ", "·", "·", ":", "-", "+", "*"];
-    var SHIMMER = "01<>/\\{}[]=+*#%&$@~^".split("");
-    // Opacity per ramp level, before the variant multiplier.
-    var LEVEL_ALPHA = [0, 0, 0.08, 0.1, 0.12, 0.15, 0.18, 0.22];
+    var RAMP = [" ", "·", "·", ":", "-", "+", "*", "#"];
+    var LEVEL_ALPHA = [0, 0.11, 0.15, 0.18, 0.2, 0.22, 0.25, 0.27]; // compressed range so filaments, not just nodes, read
+    // Density thresholds ρ/ρ̄ for levels 1..7; below the first is void (blank).
+    var THRESH = [0.9, 1.15, 1.4, 1.8, 2.4, 3.2, 4.4];
+    // Readability mask: opacity multiplier per mask step (0 = away from text).
+    var MASK_MULT = [1, 0.55, 0.3, 0.15];
 
-    var pointer = { x: -9999, y: -9999, sx: -9999, sy: -9999, vx: 0, vy: 0, active: false };
-
-    window.addEventListener(
-      "pointermove",
-      function (e) {
-        // Ignore events that do not move the cursor on screen (e.g. synthetic
-        // pointer events browsers fire while scrolling under a still mouse).
-        if (pointer.active && e.clientX === pointer.x && e.clientY === pointer.y) return;
-        if (!pointer.active) {
-          pointer.sx = e.clientX;
-          pointer.sy = e.clientY;
-        }
-        pointer.x = e.clientX;
-        pointer.y = e.clientY;
-        pointer.active = true;
-      },
-      { passive: true },
-    );
-    document.documentElement.addEventListener("pointerleave", function () {
-      pointer.active = false;
-    });
-    window.addEventListener("blur", function () {
-      pointer.active = false;
-    });
-
+    // ---------- Palette ----------
+    var palette;
     function parseColor(value, fallback) {
       var h = (value || "").trim().replace("#", "");
       if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
@@ -104,295 +75,366 @@ const { variant = "ambient" } = Astro.props;
       if (h.length !== 6 || isNaN(n)) return fallback;
       return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
     }
-
-    var palette;
     function readPalette() {
-      var st = getComputedStyle(document.documentElement);
+      var st = getComputedStyle(root);
       palette = {
         fg: parseColor(st.getPropertyValue("--fg"), [10, 10, 10]),
-        accent: parseColor(st.getPropertyValue("--accent"), [234, 88, 12]),
-        dark: document.documentElement.getAttribute("data-theme") === "dark",
-        version: (palette ? palette.version : 0) + 1, // fields rebuild their atlas when this changes
+        dark: root.getAttribute("data-theme") === "dark",
+        version: (palette ? palette.version : 0) + 1,
       };
     }
     readPalette();
-
     function rgba(c, a) {
       return "rgba(" + c[0] + "," + c[1] + "," + c[2] + "," + a.toFixed(3) + ")";
     }
 
-    function createField(canvas, variant) {
-      var ctx = canvas.getContext("2d");
-      if (!ctx) return null;
-      var isIntro = variant === "intro";
-      // Background-flow strength: full on the intro, damped behind reading content.
-      var flowGain = isIntro ? 1 : 0.45;
-      // Shimmer opacity cap: full on the intro, ~half behind text so paragraphs stay legible.
-      var shimmerCap = isIntro ? 0.9 : 0.5;
+    // ---------- Seeded PRNG (mulberry32); seed drawn from the platform RNG ----------
+    function mulberry32(a) {
+      return function () {
+        a |= 0;
+        a = (a + 0x6d2b79f5) | 0;
+        var t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+    var seed = window.crypto && crypto.getRandomValues
+      ? crypto.getRandomValues(new Uint32Array(1))[0]
+      : Math.floor(Math.random() * 4294967296);
+    var rand = mulberry32(seed);
 
-      var W = 0, H = 0, cols = 0, rows = 0, ox = 0, oy = 0, dpr = 1;
-      var E = new Float32Array(0), E2 = new Float32Array(0);
-      var chars = new Uint8Array(0);
+    // ---------- Universe: periodic box of NB × NB cells ----------
+    // Box size from the screen (not the window) so mobile URL-bar
+    // resizes never regenerate the web.
+    var NB = Math.ceil(
+      Math.max(screen.width || 0, screen.height || 0, window.innerWidth, window.innerHeight) / S,
+    ) + 2;
+    var L = NB * S;
+    var NP = NB * NB; // one particle per cell
+    var psiX = new Float32Array(NP), psiY = new Float32Array(NP), lam = new Float32Array(NP);
+    var rho = new Float32Array(NP), rhoTmp = new Float32Array(NP);
+    var dTarget = 0, ready = false, readyAt = 0;
 
-      // ---- Glyph atlas ----------------------------------------------------
-      // fillText shapes and rasterises a glyph on every call (~4k calls per
-      // frame was ~30 ms in software rendering). Instead each distinct sprite
-      // is rasterised once with its colour and alpha baked in, and frames are
-      // composed with drawImage blits. Row 0 holds the background ramp; rows
-      // 1..E_LEVELS hold every shimmer character at a quantised energy.
-      var E_LEVELS = 8; // energy quantisation; 8 steps is visually continuous at these alphas
-      var atlas = document.createElement("canvas");
-      // Background layer, repainted incrementally: only cells whose ramp level
-      // changed since the last frame are cleared and re-blitted. The flow
-      // drifts slowly, so typically a few percent of cells change per frame.
-      var bg = document.createElement("canvas");
-      var bctx = bg.getContext("2d");
-      var levels = new Int8Array(0); // last level painted per cell; -1 = unknown
-      var actx = atlas.getContext("2d");
-      var cell = 0, atlasVersion = -1;
+    // Modes: integer wavevectors n (periodic in L) in an annulus around the web scale.
+    var modes = [];
+    (function makeModes() {
+      var n0 = L / WEB_SCALE, seen = {};
+      while (modes.length < MODES) {
+        var mag = n0 * (0.45 + 2.1 * Math.sqrt(rand())), ang = 2 * Math.PI * rand();
+        var nx = Math.round(mag * Math.cos(ang)), ny = Math.round(mag * Math.sin(ang));
+        var key = nx + "," + ny;
+        if ((nx === 0 && ny === 0) || seen[key] || seen[-nx + "," + -ny]) continue;
+        seen[key] = 1;
+        var kx = (2 * Math.PI * nx) / L, ky = (2 * Math.PI * ny) / L, k2 = kx * kx + ky * ky;
+        var k = Math.sqrt(k2);
+        var amp = Math.sqrt(Math.pow(k, SPECTRAL_INDEX) * Math.exp(-(k * k) / (K_CUT * K_CUT)));
+        modes.push({ kx: kx, ky: ky, k2: k2, a: amp, ph: 2 * Math.PI * rand() });
+      }
+    })();
 
-      function buildAtlas() {
-        cell = Math.ceil(SPACING * dpr);
-        atlas.width = cell * Math.max(RAMP.length, SHIMMER.length);
-        atlas.height = cell * (1 + E_LEVELS);
-        actx.clearRect(0, 0, atlas.width, atlas.height);
-        actx.font = FONT_PX * dpr + 'px "JetBrains Mono Variable", ui-monospace, monospace';
-        actx.textAlign = "center";
-        actx.textBaseline = "middle";
-        var darkBoost = palette.dark ? 1.15 : 1; // light-on-dark glyphs read fainter at equal alpha
-        for (var lv = 1; lv < RAMP.length; lv++) {
-          if (LEVEL_ALPHA[lv] === 0) continue;
-          actx.fillStyle = rgba(palette.fg, LEVEL_ALPHA[lv] * flowGain * darkBoost);
-          actx.fillText(RAMP[lv], lv * cell + cell / 2, cell / 2);
-        }
-        for (var q = 0; q < E_LEVELS; q++) {
-          var en = (q + 1) / E_LEVELS;
-          var mix = Math.min(1, en * 1.4);
-          var col = [0, 1, 2].map(function (k) {
-            return Math.round(palette.fg[k] + (palette.accent[k] - palette.fg[k]) * mix);
-          });
-          actx.fillStyle = rgba(col, Math.min(shimmerCap, 0.12 + 0.85 * en));
-          for (var g = 0; g < SHIMMER.length; g++) {
-            actx.fillText(SHIMMER[g], g * cell + cell / 2, (q + 1) * cell + cell / 2);
+    // ψ and the largest tidal eigenvalue per particle, computed in time slices.
+    var setupRow = 0;
+    function setupSlice() {
+      var t0 = performance.now();
+      while (setupRow < NB && performance.now() - t0 < SLICE_MS) {
+        var qy = (setupRow + 0.5) * S;
+        for (var i = 0; i < NB; i++) {
+          var qx = (i + 0.5) * S, sx = 0, sy = 0, txx = 0, tyy = 0, txy = 0;
+          for (var m = 0; m < modes.length; m++) {
+            var md = modes[m], arg = md.kx * qx + md.ky * qy + md.ph;
+            var s = Math.sin(arg), c = Math.cos(arg), f = md.a / md.k2;
+            sx -= f * md.kx * s; // ψ = −Σ a k/k² sin(k·q+φ)
+            sy -= f * md.ky * s;
+            txx += f * md.kx * md.kx * c; // T_ij = Σ a k_i k_j/k² cos(k·q+φ)
+            tyy += f * md.ky * md.ky * c;
+            txy += f * md.kx * md.ky * c;
           }
+          var p = setupRow * NB + i;
+          psiX[p] = sx;
+          psiY[p] = sy;
+          var h = 0.5 * (txx - tyy);
+          lam[p] = 0.5 * (txx + tyy) + Math.sqrt(h * h + txy * txy);
         }
-        atlasVersion = palette.version;
-        levels.fill(-1); // sprites changed: force a full background repaint
+        setupRow++;
       }
-
-      function resize() {
-        dpr = Math.min(window.devicePixelRatio || 1, 2);
-        W = window.innerWidth;
-        H = window.innerHeight;
-        canvas.width = Math.floor(W * dpr);
-        canvas.height = Math.floor(H * dpr);
-        canvas.style.width = W + "px";
-        canvas.style.height = H + "px";
-        ctx.setTransform(1, 0, 0, 1, 0, 0); // draw in device pixels
-        cols = Math.ceil(W / SPACING) + 1;
-        rows = Math.ceil(H / SPACING) + 1;
-        ox = (W - (cols - 1) * SPACING) / 2;
-        oy = (H - (rows - 1) * SPACING) / 2;
-        E = new Float32Array(cols * rows);
-        E2 = new Float32Array(cols * rows);
-        bg.width = canvas.width;
-        bg.height = canvas.height;
-        levels = new Int8Array(cols * rows);
-        chars = new Uint8Array(cols * rows);
-        for (var i = 0; i < chars.length; i++) chars[i] = (Math.random() * SHIMMER.length) | 0;
-        buildAtlas();
-      }
-      resize();
-
-      // One warped interference layer, values in [0, 1].
-      function layer(u, v, w) {
-        var TWO_PI = 6.283185307;
-        var uw = u + FLOW_WARP * Math.sin(TWO_PI * 0.7 * v + 0.6 * w);
-        var vw = v + FLOW_WARP * Math.sin(TWO_PI * 0.9 * u - 0.5 * w);
-        return 0.5 + 0.5 * Math.sin(TWO_PI * uw + w) * Math.cos(TWO_PI * vw - 0.8 * w);
-      }
-      // Two layers: the second rotated by ~37° (cos 0.8, sin 0.6) at 0.62× the
-      // wavelength and running slightly faster, so band width and spacing vary.
-      function flow(x, y, t) {
-        var u = x / FLOW_L, v = y / FLOW_L, w = FLOW_OMEGA * t;
-        var u2 = (0.8 * u - 0.6 * v) / 0.62, v2 = (0.6 * u + 0.8 * v) / 0.62;
-        return 0.6 * layer(u, v, w) + 0.4 * layer(u2 + 3.1, v2 - 1.7, 1.3 * w);
-      }
-
-      function stepEnergy(dt) {
-        var spd = Math.sqrt(pointer.vx * pointer.vx + pointer.vy * pointer.vy);
-        var tau = TAU_IDLE + (TAU_MOVE - TAU_IDLE) * Math.min(1, spd / V_REF);
-        var decay = Math.exp(-dt / tau);
-        // Diffusion + decay (5-point Laplacian, zero-flux edges via clamped neighbours).
-        for (var r = 0; r < rows; r++) {
-          for (var c = 0; c < cols; c++) {
-            var i = r * cols + c, e = E[i];
-            var lap =
-              E[r * cols + (c > 0 ? c - 1 : c)] +
-              E[r * cols + (c < cols - 1 ? c + 1 : c)] +
-              E[(r > 0 ? r - 1 : r) * cols + c] +
-              E[(r < rows - 1 ? r + 1 : r) * cols + c] -
-              4 * e;
-            E2[i] = decay * (e + KAPPA * lap);
-          }
-        }
-        var tmp = E; E = E2; E2 = tmp;
-
-        // Gaussian source at the smoothed cursor, proportional to speed: a
-        // resting cursor injects nothing, so the wake decays as exp(−t/τ).
-        if (!pointer.active) return;
-        var speed = Math.sqrt(pointer.vx * pointer.vx + pointer.vy * pointer.vy);
-        var s = SRC_SPEED * Math.min(1, speed / V_REF);
-        if (s < 1e-3) return;
-        var reach = Math.ceil((3 * SIGMA) / SPACING); // 3σ truncation keeps >98% of the mass
-        var pc = Math.round((pointer.sx - ox) / SPACING);
-        var pr = Math.round((pointer.sy - oy) / SPACING);
-        var inv2s2 = 1 / (2 * SIGMA * SIGMA);
-        for (var rr = pr - reach; rr <= pr + reach; rr++) {
-          if (rr < 0 || rr >= rows) continue;
-          for (var cc = pc - reach; cc <= pc + reach; cc++) {
-            if (cc < 0 || cc >= cols) continue;
-            var dx = ox + cc * SPACING - pointer.sx, dy = oy + rr * SPACING - pointer.sy;
-            var k = rr * cols + cc;
-            E[k] = Math.min(E_MAX, E[k] + s * Math.exp(-(dx * dx + dy * dy) * inv2s2));
-          }
-        }
-      }
-
-      function blit(target, sx, sy, x, y) {
-        target.drawImage(atlas, sx, sy, cell, cell, Math.round(x * dpr - cell / 2), Math.round(y * dpr - cell / 2), cell, cell);
-      }
-
-      function render(t, dt, animate) {
-        if (atlasVersion !== palette.version) buildAtlas();
-        if (animate) stepEnergy(dt);
-        var hot = [];
-
-        // 1. Update the background layer where a cell's level changed.
-        for (var r = 0; r < rows; r++) {
-          var y = oy + r * SPACING;
-          for (var c = 0; c < cols; c++) {
-            var x = ox + c * SPACING, i = r * cols + c, e = E[i], level = 0;
-            if (animate && e > E_EPS) {
-              hot.push(i, x, y, e); // drawn on top; blank underneath
-            } else {
-              level = Math.min(RAMP.length - 1, (flow(x, y, t) * RAMP.length) | 0);
-              if (LEVEL_ALPHA[level] === 0) level = 0;
-            }
-            if (level !== levels[i]) {
-              bctx.clearRect(Math.round(x * dpr - cell / 2), Math.round(y * dpr - cell / 2), cell, cell);
-              if (level > 0) blit(bctx, level * cell, 0, x, y);
-              levels[i] = level;
-            }
-          }
-        }
-
-        // 2. Compose: background layer, then the shimmering wake.
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(bg, 0, 0);
-        for (var h = 0; h < hot.length; h += 4) {
-          var k = hot[h], en = hot[h + 3];
-          // Poisson re-draw: P(swap in dt) = 1 − exp(−r·E·dt).
-          if (Math.random() < 1 - Math.exp(-SHIMMER_RATE * en * dt)) {
-            chars[k] = (Math.random() * SHIMMER.length) | 0;
-          }
-          var q = Math.min(E_LEVELS - 1, (Math.min(1, en) * E_LEVELS) | 0);
-          blit(ctx, chars[k] * cell, (q + 1) * cell, hot[h + 1], hot[h + 2]);
-        }
-      }
-
-      return { canvas: canvas, variant: variant, resize: resize, render: render };
+      if (setupRow < NB) return false;
+      // Calibrate D so the chosen quantile of λ_max sits at CROSSING_LEVEL.
+      var sorted = Array.prototype.slice.call(lam).sort(function (a, b) { return a - b; });
+      var lq = sorted[Math.floor(CROSSING_QUANTILE * (sorted.length - 1))];
+      dTarget = CROSSING_LEVEL / lq;
+      return true;
     }
 
-    var fields = [];
-    function initFields() {
+    // Cloud-in-cell deposit of x = q + D ψ onto the periodic grid (mean density 1).
+    function deposit(D) {
+      rho.fill(0);
+      var k = D / S;
+      for (var j = 0; j < NB; j++) {
+        for (var i = 0; i < NB; i++) {
+          var p = j * NB + i;
+          var gx = i + k * psiX[p], gy = j + k * psiY[p]; // grid units; q at cell centres
+          var i0 = Math.floor(gx), j0 = Math.floor(gy), fx = gx - i0, fy = gy - j0;
+          i0 = ((i0 % NB) + NB) % NB;
+          j0 = ((j0 % NB) + NB) % NB;
+          var i1 = i0 + 1 === NB ? 0 : i0 + 1, j1 = j0 + 1 === NB ? 0 : j0 + 1;
+          rho[j0 * NB + i0] += (1 - fx) * (1 - fy);
+          rho[j0 * NB + i1] += fx * (1 - fy);
+          rho[j1 * NB + i0] += (1 - fx) * fy;
+          rho[j1 * NB + i1] += fx * fy;
+        }
+      }
+      // Separable 1-2-1 binomial smoothing (periodic): removes the alternating-cell
+      // aliasing of one-particle-per-cell CIC and makes filaments continuous.
+      for (var y = 0; y < NB; y++) {
+        var row = y * NB;
+        for (var x = 0; x < NB; x++) {
+          rhoTmp[row + x] = 0.25 * rho[row + (x === 0 ? NB - 1 : x - 1)] + 0.5 * rho[row + x] + 0.25 * rho[row + (x === NB - 1 ? 0 : x + 1)];
+        }
+      }
+      for (var y2 = 0; y2 < NB; y2++) {
+        var up = (y2 === 0 ? NB - 1 : y2 - 1) * NB, dn = (y2 === NB - 1 ? 0 : y2 + 1) * NB, me = y2 * NB;
+        for (var x2 = 0; x2 < NB; x2++) rho[me + x2] = 0.25 * rhoTmp[up + x2] + 0.5 * rhoTmp[me + x2] + 0.25 * rhoTmp[dn + x2];
+      }
+    }
+
+    // Bilinear, periodic sample of ρ at a box position in px.
+    function rhoAt(x, y) {
+      var gx = x / S - 0.5, gy = y / S - 0.5;
+      var i0 = Math.floor(gx), j0 = Math.floor(gy), fx = gx - i0, fy = gy - j0;
+      i0 = ((i0 % NB) + NB) % NB;
+      j0 = ((j0 % NB) + NB) % NB;
+      var i1 = i0 + 1 === NB ? 0 : i0 + 1, j1 = j0 + 1 === NB ? 0 : j0 + 1;
+      return (
+        rho[j0 * NB + i0] * (1 - fx) * (1 - fy) + rho[j0 * NB + i1] * fx * (1 - fy) +
+        rho[j1 * NB + i0] * (1 - fx) * fy + rho[j1 * NB + i1] * fx * fy
+      );
+    }
+
+    function levelOf(r) {
+      var l = 0;
+      while (l < THRESH.length && r >= THRESH[l]) l++;
+      return l;
+    }
+
+    // ---------- Screen grid, atlas, background layer ----------
+    var W = 0, H = 0, cols = 0, rows = 0, ox = 0, oy = 0, dpr = 1, cell = 0;
+    var codes = new Int16Array(0); // sprite last painted per cell (−1 unknown, 0 blank)
+    var maskStep = new Uint8Array(0);
+    var atlas = document.createElement("canvas"), actx = atlas.getContext("2d");
+    var bg = document.createElement("canvas"), bctx = bg.getContext("2d");
+    var atlasVersion = -1, NM = MASK_MULT.length;
+    var views = [];
+
+    function buildAtlas() {
+      cell = Math.ceil(S * dpr);
+      atlas.width = cell * RAMP.length;
+      atlas.height = cell * NM;
+      actx.clearRect(0, 0, atlas.width, atlas.height);
+      actx.font = FONT_PX * dpr + 'px "JetBrains Mono Variable", ui-monospace, monospace';
+      actx.textAlign = "center";
+      actx.textBaseline = "middle";
+      var darkBoost = palette.dark ? 1.15 : 1; // light-on-dark glyphs read fainter at equal alpha
+      for (var m = 0; m < NM; m++) {
+        for (var l = 1; l < RAMP.length; l++) {
+          actx.fillStyle = rgba(palette.fg, LEVEL_ALPHA[l] * MASK_MULT[m] * darkBoost);
+          actx.fillText(RAMP[l], l * cell + cell / 2, m * cell + cell / 2);
+        }
+      }
+      atlasVersion = palette.version;
+      codes.fill(-1);
+    }
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = window.innerWidth;
+      H = window.innerHeight;
+      cols = Math.ceil(W / S) + 1;
+      rows = Math.ceil(H / S) + 1;
+      ox = (W - (cols - 1) * S) / 2;
+      oy = (H - (rows - 1) * S) / 2;
+      bg.width = Math.floor(W * dpr);
+      bg.height = Math.floor(H * dpr);
+      codes = new Int16Array(cols * rows);
+      maskStep = new Uint8Array(cols * rows);
+      views.forEach(function (v) {
+        v.canvas.width = bg.width;
+        v.canvas.height = bg.height;
+        v.canvas.style.width = W + "px";
+        v.canvas.style.height = H + "px";
+      });
+      buildAtlas();
+      maskDirty = true;
+    }
+
+    // ---------- Readability mask ----------
+    // Line boxes of visible text. Rects inside sticky/fixed containers are
+    // stored viewport-relative ("pinned"), the rest document-relative, so
+    // scrolling only offsets them — no layout reads in the animation loop.
+    var textRects = [], maskDirty = true, lastMaskScroll = -1;
+    var pinCache = new WeakMap();
+    function inPinned(el) {
+      if (!el || el === document.body) return false;
+      var hit = pinCache.get(el);
+      if (hit !== undefined) return hit;
+      var pos = getComputedStyle(el).position;
+      hit = pos === "sticky" || pos === "fixed" || inPinned(el.parentElement);
+      pinCache.set(el, hit);
+      return hit;
+    }
+    function measureText() {
+      var out = [], sy = window.scrollY, range = document.createRange();
+      pinCache = new WeakMap();
+      var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+        acceptNode: function (n) {
+          if (!n.nodeValue || !/\S/.test(n.nodeValue)) return NodeFilter.FILTER_REJECT;
+          var p = n.parentElement;
+          if (!p || p.closest("script,style,[data-intro-overlay]")) return NodeFilter.FILTER_REJECT;
+          return NodeFilter.FILTER_ACCEPT;
+        },
+      });
+      for (var n = walker.nextNode(); n; n = walker.nextNode()) {
+        var pinned = inPinned(n.parentElement);
+        range.selectNodeContents(n);
+        var rs = range.getClientRects();
+        for (var i = 0; i < rs.length; i++) {
+          var r = rs[i];
+          if (r.width < 1 || r.height < 1) continue;
+          var off = pinned ? 0 : sy;
+          out.push({ x0: r.left, x1: r.right, y0: r.top + off, y1: r.bottom + off, pinned: pinned });
+        }
+      }
+      textRects = out;
+      maskDirty = true;
+      kick();
+    }
+    var measureTimer = null;
+    function scheduleMeasure(delay) {
+      clearTimeout(measureTimer);
+      measureTimer = setTimeout(measureText, delay);
+    }
+
+    function updateMask() {
+      var sy = window.scrollY;
+      if (!maskDirty && sy === lastMaskScroll) return;
+      maskDirty = false;
+      lastMaskScroll = sy;
+      maskStep.fill(0);
+      if (root.getAttribute("data-intro-active") === "true") return; // page text hidden under the intro
+      for (var k = 0; k < textRects.length; k++) {
+        var r = textRects[k], off = r.pinned ? 0 : sy;
+        var y0 = r.y0 - off, y1 = r.y1 - off;
+        if (y1 < -S || y0 > H + S) continue;
+        var c0 = Math.max(0, Math.floor((r.x0 - ox) / S) - 1);
+        var c1 = Math.min(cols - 1, Math.ceil((r.x1 - ox) / S) + 1);
+        var r0 = Math.max(0, Math.floor((y0 - oy) / S) - 1);
+        var r1 = Math.min(rows - 1, Math.ceil((y1 - oy) / S) + 1);
+        for (var rr = r0; rr <= r1; rr++) {
+          var cy = oy + rr * S;
+          var dy = cy < y0 ? y0 - cy : cy > y1 ? cy - y1 : 0;
+          for (var cc = c0; cc <= c1; cc++) {
+            var cx = ox + cc * S;
+            var dx = cx < r.x0 ? r.x0 - cx : cx > r.x1 ? cx - r.x1 : 0;
+            var d = Math.max(dx, dy); // Chebyshev distance from cell centre to the line box
+            var step = d <= S * 0.25 ? 3 : d <= S * 0.75 ? 2 : d <= S * 1.25 ? 1 : 0;
+            var idx = rr * cols + cc;
+            if (step > maskStep[idx]) maskStep[idx] = step;
+          }
+        }
+      }
+    }
+
+    // ---------- Frame ----------
+    function render(t) {
+      if (atlasVersion !== palette.version) buildAtlas();
+      var fade = reduceMotion ? 1 : Math.min(1, (t - readyAt) / FADE_IN);
+      var D = dTarget * (reduceMotion ? 1 : 1 + BREATH_AMP * Math.sin((2 * Math.PI * t) / BREATH_PERIOD));
+      var shiftX = reduceMotion ? 0 : DRIFT_X * t, shiftY = reduceMotion ? 0 : DRIFT_Y * t;
+      deposit(D);
+      updateMask();
+
+      // Background layer: repaint only cells whose sprite changed.
+      for (var r = 0; r < rows; r++) {
+        var y = oy + r * S;
+        for (var c = 0; c < cols; c++) {
+          var x = ox + c * S, i = r * cols + c;
+          var level = levelOf(rhoAt(x + shiftX, y + shiftY));
+          var code = level === 0 ? 0 : maskStep[i] * RAMP.length + level;
+          if (code !== codes[i]) {
+            var px = Math.round(x * dpr - cell / 2), py = Math.round(y * dpr - cell / 2);
+            bctx.clearRect(px, py, cell, cell);
+            if (code) bctx.drawImage(atlas, level * cell, maskStep[i] * cell, cell, cell, px, py, cell, cell);
+            codes[i] = code;
+          }
+        }
+      }
+
+      // Compose onto each visible view (identical frames → seamless intro handoff).
+      var introActive = root.getAttribute("data-intro-active") === "true";
+      var introFading = root.getAttribute("data-intro-fading") === "true";
+      for (var v = 0; v < views.length; v++) {
+        var view = views[v];
+        if (!view.canvas.isConnected) continue;
+        var isIntro = view.variant === "intro";
+        if (isIntro && !introActive && !introFading) continue;
+        if (!isIntro && introActive) continue;
+        view.ctx.clearRect(0, 0, view.canvas.width, view.canvas.height);
+        view.ctx.globalAlpha = fade * (isIntro ? 1 : READ_GAIN);
+        view.ctx.drawImage(bg, 0, 0);
+        view.ctx.globalAlpha = 1;
+      }
+    }
+
+    // ---------- Lifecycle ----------
+    var rafId = null;
+    function frame(now) {
+      rafId = null;
+      if (document.hidden) return;
+      if (!ready) {
+        if (setupSlice()) {
+          ready = true;
+          readyAt = now / 1000;
+        }
+        rafId = requestAnimationFrame(frame);
+        return;
+      }
+      render(now / 1000);
+      if (!reduceMotion) rafId = requestAnimationFrame(frame);
+    }
+    function kick() {
+      if (rafId === null && !document.hidden) rafId = requestAnimationFrame(frame);
+    }
+
+    function start() {
       document.querySelectorAll("canvas[data-glyph-field]").forEach(function (c) {
         if (c.__glyphBound) return;
         c.__glyphBound = true;
-        var f = createField(c, c.getAttribute("data-glyph-field") || "ambient");
-        if (f) fields.push(f);
+        views.push({ canvas: c, ctx: c.getContext("2d"), variant: c.getAttribute("data-glyph-field") });
       });
-    }
-
-    function drawStatic() {
-      fields.forEach(function (f) {
-        if (f.canvas.isConnected) f.render(0, 0, false);
-      });
-    }
-
-    // The atlas bakes the glyph font in; rebuild once web fonts finish loading.
-    if (document.fonts) {
-      document.fonts.addEventListener("loadingdone", function () {
+      if (views.length === 0) return;
+      resize();
+      scheduleMeasure(0);
+      window.addEventListener("resize", function () {
+        resize();
+        scheduleMeasure(150);
+        kick();
+      }, { passive: true });
+      window.addEventListener("scroll", function () {
+        scheduleMeasure(400); // re-measure once scrolling settles (reveal transforms, lazy layout)
+        if (reduceMotion) kick(); // static mode re-renders only when the mask moves
+      }, { passive: true });
+      if (document.fonts) {
+        document.fonts.addEventListener("loadingdone", function () {
+          readPalette();
+          scheduleMeasure(50);
+        });
+      }
+      new MutationObserver(function () {
         readPalette();
-        if (reduceMotion) drawStatic();
-      });
-    }
-
-    new MutationObserver(function () {
-      readPalette();
-      if (reduceMotion) drawStatic();
-    }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-
-    var resizeTimer = null;
-    window.addEventListener(
-      "resize",
-      function () {
-        clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(function () {
-          fields.forEach(function (f) {
-            if (f.canvas.isConnected) f.resize();
-          });
-          if (reduceMotion) drawStatic();
-        }, 120);
-      },
-      { passive: true },
-    );
-
-    function start() {
-      initFields();
-      if (fields.length === 0) return;
-      if (reduceMotion) {
-        drawStatic();
-        return;
-      }
-
-      var rafId = null, last = 0;
-      function frame(now) {
-        rafId = null;
-        if (document.hidden) return;
-        // Clamp dt so a stalled tab does not inject one huge step.
-        var dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
-        last = now;
-
-        // Critically-damped-ish smoothing of the cursor (time constant ≈ 60 ms).
-        var a = 1 - Math.exp(-dt / 0.06);
-        var nsx = pointer.sx + (pointer.x - pointer.sx) * a;
-        var nsy = pointer.sy + (pointer.y - pointer.sy) * a;
-        pointer.vx = (nsx - pointer.sx) / dt;
-        pointer.vy = (nsy - pointer.sy) / dt;
-        pointer.sx = nsx;
-        pointer.sy = nsy;
-
-        var root = document.documentElement;
-        var introActive = root.getAttribute("data-intro-active") === "true";
-        var introFading = root.getAttribute("data-intro-fading") === "true";
-        for (var i = 0; i < fields.length; i++) {
-          var f = fields[i];
-          if (!f.canvas.isConnected) continue;
-          if (f.variant === "intro" && !introActive && !introFading) continue;
-          if (f.variant === "ambient" && introActive) continue;
-          f.render(now / 1000, dt, true);
-        }
-        rafId = requestAnimationFrame(frame);
-      }
-
-      document.addEventListener("visibilitychange", function () {
-        if (!document.hidden && rafId === null) {
-          last = 0;
-          rafId = requestAnimationFrame(frame);
-        }
-      });
-      rafId = requestAnimationFrame(frame);
+        scheduleMeasure(60); // intro teardown removes the spacer and moves all page text
+        kick();
+      }).observe(root, { attributes: true, attributeFilter: ["data-theme", "data-intro-active", "data-intro-fading"] });
+      document.addEventListener("visibilitychange", kick);
+      kick();
     }
 
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
