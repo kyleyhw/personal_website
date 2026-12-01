@@ -63,7 +63,7 @@ const taglineHtml = tagline
             <a
               href={`#${item.id}`}
               data-nav-link={item.id}
-              class="group inline-flex items-center gap-3.5 py-0.5 font-mono text-[0.72rem] uppercase tracking-[0.14em] text-fg-subtle hover:text-fg transition-colors duration-200"
+              class="group inline-flex items-center gap-3.5 py-0.5 font-mono text-[0.72rem] uppercase tracking-[0.14em] text-accent transition-colors duration-200"
             >
               <span
                 data-nav-indicator
@@ -82,8 +82,7 @@ const taglineHtml = tagline
       href={cvUrl}
       target="_blank"
       rel="noopener noreferrer"
-      class="load-fade-up group inline-flex items-center gap-2 font-mono text-xs uppercase tracking-[0.14em] text-fg
-             hover:text-accent transition-colors duration-200"
+      class="load-fade-up group inline-flex items-center gap-2 font-mono text-xs uppercase tracking-[0.14em] text-accent"
       style="--i: 8"
     >
       <span>View CV</span>
@@ -140,17 +139,10 @@ const taglineHtml = tagline
 
       for (const [sid, link] of byId) {
         const active = sid === id;
-        const label = link.querySelector<HTMLElement>("[data-nav-label]");
         const indicator = link.querySelector<HTMLElement>("[data-nav-indicator]");
-        link.classList.toggle("text-fg", active);
-        link.classList.toggle("text-fg-subtle", !active);
-        if (label) {
-          label.classList.toggle("text-fg", active);
-          label.classList.toggle("font-medium", active);
-        }
         if (indicator) {
           indicator.classList.toggle("w-12", active);
-          indicator.classList.toggle("bg-accent", active);
+          indicator.classList.toggle("bg-fg", active);
           indicator.classList.toggle("w-6", !active);
           indicator.classList.toggle("bg-border-strong", !active);
         }
