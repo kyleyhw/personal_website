@@ -1,10 +1,9 @@
 # Background field: a lensed 2-D cosmic web
 
 `src/components/CursorGlyphField.astro` draws a slowly evolving 2-D
-**cosmic web** — voids, filaments and nodes — as monospace glyph density
-behind the page. The web is generated with the **Zel'dovich
-approximation** from a random Gaussian density field. The cursor (with a
-short trail) and the profile photo act as **point-mass gravitational
+**cosmic web** — voids, filaments and nodes — traced by a field of small
+dots, like galaxies in a redshift-survey map, behind the page. The web is generated with the **Zel'dovich
+approximation** from a random Gaussian density field. The cursor and the profile photo act as **point-mass gravitational
 lenses** with circular Einstein rings; the name and section headings
 are **extended lenses** whose mass follows their letterforms. On load the web condenses out of a uniform lattice while the
 photo fades in and acquires its ring (see [Opening sequence](#opening-sequence)).
@@ -12,15 +11,13 @@ A readability mask fades the glyphs wherever text sits on top of them.
 
 A visitor-facing version of this document, with equations rendered at
 build time by KaTeX, is the site page `src/pages/background.astro`
-(`/background/`, linked from the footer).
+(`/background/`, linked next to "View CV" in the sidebar).
 
 ```
-      ·:+-:·             ·-:  ·-:          ::·      voids     → blank
-      ·-*+:·             ·-:  :+:          ·:··:--·  filaments → · : - +
-      ·--:·               :·  -+-          ····:++-  nodes     → * #
-  ·:--··                 ··  ·-+:            ·:--:
- ·-+*-:::··               ·:· ·-+:   ·-+-
- ·-++---::···          ··+*+:·:-:    ·+*+
+   ·  ·      · ·.·  ·            ·   ·        voids      → empty
+      · ·:·.· ·  ·  ·      ·· · ·.  ·         filaments  → chains of small dots
+  · ·.·•·.·  ·          · ·•·.●·.·  ·         nodes      → dense, larger dots
+     ·  ·.·  ·     ·         ·.·  ·
 ```
 
 ## Physics
@@ -107,11 +104,18 @@ gently, and the web drifts at a few px/s.
    per cell, compressed regions put particles on alternating cells,
    which shows up as stippled `· · ·` rows in the voids; the binomial
    kernel removes that aliasing and keeps filaments continuous.
-4. **Glyphs.** Each screen cell samples $\rho/\bar\rho$ bilinearly at
-   its (drifting) position and maps it through thresholds
-   $[0.9, 1.15, 1.4, 1.8, 2.4, 3.2, 4.4]$ onto the ramp
-   `" ·:·:-+*#"` — blank below 0.9 (voids, ≈ 58 % of cells), `*`/`#`
-   at nodes.
+4. **Galaxies.** Galaxies trace the matter density, so each screen
+   cell holds one potential galaxy with a fixed random threshold
+   $u \in [0,1)$ and a fixed sub-cell offset (3 × 3 positions,
+   ±0.32 S). It is drawn when the occupation probability
+   $p(\rho) = \operatorname{clamp}\big((\rho/\bar\rho - 0.75)/2.4,\ 0,\ 1\big)$
+   exceeds $u$, with $\rho$ sampled bilinearly at the cell's (lensed,
+   drifting) source position. Fixed thresholds make this a stable
+   Poisson-like sampling: dots appear and disappear only as the density
+   behind them changes, never flicker. Dots are larger and brighter
+   above $\rho/\bar\rho = 1.6$ and $3.0$, as clusters host the brightest
+   galaxies. The result reads as a galaxy-survey slice; an earlier
+   version mapped density to ASCII glyphs (`· : - + * #`).
 
 ## Gravitational lensing
 
@@ -171,32 +175,39 @@ $$
 \text{half-width of } \{\mu > \mu_\text{min}\} = \frac{\theta_E}{4\mu_\text{min}} .
 $$
 
-A fixed threshold would make large lenses' rings proportionally thick,
-so the threshold scales with the dominant lens at each cell,
-$\mu_\text{min} = \max(1.5,\ \theta_E/5S)$, giving every ring a
-half-width of about $1.25\,S$ (never thinner than the $\mu > 1.5$ band,
-$0.83\,\theta_E < \theta < 1.35\,\theta_E$, which keeps small rings
-continuous on the grid). Cells inside the band draw a **shear whisker** —
-a short line segment — instead of the web. Its opacity rises with
-$\ln(\mu/\mu_\text{min})$ over five levels up to $5.3\,\mu_\text{min}$,
-so the ring is brightest on the critical curve and fades on both sides.
-Its direction is the **stretch direction**, the eigenvector of
-$\mathbf A$ with the smaller $|\lambda|$, quantised to 32 angles
-(5.6° steps): tangential to the ring, the same convention as the
-whisker plots used to display weak-lensing shear. Whiskers are drawn as
-line segments rather than font glyphs because a monospace `/` is far
-steeper than 45°.
+**Point lenses.** For the softened point mass the tangential critical
+curve is $\alpha(r)/r = 1$, i.e. the circle $R = \sqrt{\theta_E^2 - r_c^2}$.
+Every grid cell whose centre lies within one glyph spacing of that circle
+draws a **shear whisker** — a short line segment — instead of the web,
+oriented exactly tangentially (the stretch direction of a point lens),
+quantised to 32 angles. Selecting cells by their exact distance to the
+analytic circle makes the ring a symmetric digitised circle in the grid's
+own style; selecting them by a sampled $\mu$ threshold, as earlier, let
+neighbouring lenses and grid aliasing distort the ring's shape.
 
-**Point lenses draw exact circles.** For the softened point mass the
-tangential critical curve is $\alpha(r)/r = 1$, i.e.
-$r = \sqrt{\theta_E^2 - r_c^2}$, so the cursor's and photo's rings are
-stroked analytically as true circles (canvas arcs) with a whisker-length
-dash pattern, plus two faint rows at $\pm0.55\,S$ standing in for the
-magnification fall-off. Snapping a ring to the glyph grid made it
-visibly polygonal; the grid-sampled whiskers above are used only for
-text lenses, whose critical curves have no closed form. (The circle
-ignores perturbation by neighbouring lenses — a small error, since the
-photo and name are well separated relative to their Einstein radii.)
+**Text lenses** have no closed-form critical curve, so it is traced
+numerically as the zero contour of $\det\mathbf A$: a cell is on the
+curve when $\det\mathbf A$ changes sign between it and its right or
+lower neighbour (the cell nearer zero is marked). This yields a
+continuous line one cell thick that follows the word's outline; each
+whisker is oriented along the contour, perpendicular to
+$\nabla\det\mathbf A$. (Thresholding $\mu$ instead gave a ragged
+band of scattered whiskers.)
+
+**Source-weighted brightness.** A whisker's opacity is its closeness to
+the critical curve multiplied by the light of the web behind it,
+
+$$
+w = \Big[0.3 + 0.7\,\min\!\big(1,\ \rho(\boldsymbol\beta)/2.2\big)\Big]\times q ,
+$$
+
+with $q$ = 1 on the curve falling to 0 at the band edge (or the $\ln\mu$
+level for text lenses), quantised to five levels. The ring is therefore
+an image of the structure behind the lens — it brightens into arcs where
+a filament lies behind it, and the arcs slide around the ring as the web
+drifts — with a floor so it stays faintly complete through voids.
+Whiskers are drawn as line segments rather than font glyphs because a
+monospace `/` is far steeper than 45°.
 
 ### Text lenses
 
@@ -226,14 +237,6 @@ frame) and bilinearly sampled whenever the static lens field is rebuilt.
 During the intro FLIP the name scales by $s$; since mass scales with
 area and the kernel with 1/distance, $\boldsymbol\alpha \to s\,\boldsymbol\alpha(\boldsymbol\theta/s)$
 and $\partial\boldsymbol\alpha$ is scale-invariant.
-
-### Cursor trail
-
-Every 50 ms of motion (if the cursor has moved > 8 px) a ghost point
-mass is dropped at its position; up to six ghosts persist with mass
-$m\,e^{-\text{age}/0.25\,\mathrm s}$. They deflect the web like the
-cursor and draw single faint rings whose radius ($\propto\sqrt m$) and
-opacity shrink with age — a tapering, comet-like wake.
 
 ### Masses
 
@@ -286,11 +289,13 @@ While the intro is up, the same mask is built from the intro's own
 name and tagline line boxes (measured once at rest) and faded with
 their entrance and with the slide-out.
 
-The steps are written into a tiny mask image (one pixel per glyph
-cell), which each frame erases from the glyph layer with
-`destination-out` compositing and bilinear upscaling. Scrolling
-therefore moves only this image — no glyph sprite changes — and the
-upscaling makes the fade a smooth gradient below the glyph spacing.
+The steps are written into a tiny canvas (one pixel per glyph cell)
+painted in the page background colour with alpha = fraction covered,
+and stretched over the glyph layer by CSS. Painting background colour
+at alpha $a$ over a glyph is equivalent to erasing it by $a$; the
+browser's compositor performs the bilinear upscale, so the fade is a
+smooth gradient below the glyph spacing and a scroll costs one
+≈ 9k-pixel `putImageData`.
 
 ## Rendering and latency
 
@@ -310,17 +315,35 @@ upscaling makes the fade a smooth gradient below the glyph spacing.
   (about every 6 frames).
 - **Incremental background:** cells are re-blitted only when their
   sprite changes; the web moves slowly, so few cells change per frame.
-- **One simulation, two canvases:** the intro overlay and the page
-  background show identical frames, so the intro → page cross-fade is
-  seamless (glyph opacity $a\,o + a(1-o) = a$ for overlay opacity $o$).
+- **No full-screen work per frame:** glyphs and whiskers are drawn
+  incrementally straight onto the visible canvas; fades and the
+  intro → page strength change are CSS `opacity` (compositor-only); the
+  mask is a separate CSS-scaled layer. An earlier design composed an
+  off-screen layer onto the screen and erased the mask with
+  `destination-out` every frame — two full-screen operations that
+  dominated frame time.
+- **One layer stack, reparented:** the canvases sit inside the intro
+  overlay while it is up and are moved into the page at teardown; a
+  canvas keeps its bitmap when moved, so the handoff needs no copy.
+- **Glide on remeasurement:** lens positions are re-measured from the
+  layout after scrolling settles and at the intro → sidebar handoff. When
+  that moves a lens, it is held where it was drawn and the difference
+  decays with a 0.15 s time constant, so rings never snap.
+- **Time-budgeted cell scan:** the per-frame cell scan stops after
+  5 ms and resumes next frame from the row where it stopped, so frames
+  that must repaint many cells (first paint, lenses sweeping during the
+  intro slide) are spread over several frames. Text-lens fields are
+  computed resumably in ≤ 4 ms slices, and static lens rebuilds touch
+  only each lens's bounding box.
 - **Measured cost** (animation callback, headless Chromium with
-  *software* rendering, 1440 × 900, 12 px grid): idle 0.9–1.4 ms;
-  cursor moving continuously at device-pixel ratio 2 — median
-  3.2–3.9 ms, p95 4.8–5.8 ms over three runs; scrolling — median
-  1.2 ms, p95 2.2 ms. With off-screen blits disabled the moving-cursor
-  median is 1.6 ms, so the remainder is software `drawImage` cost
-  (≈ 4 µs × ~380 blits), which GPU-accelerated canvases in desktop
-  browsers perform far faster. Budget: median ≤ 3 ms, p95 ≤ 5 ms.
+  *software* rendering, 1440 × 900, device-pixel ratio 2, 12 px grid):
+  idle median 0.5 ms; cursor moving continuously — median 0.7–0.9 ms,
+  p95 1.6 ms; scrolling — median 0.6–0.7 ms, p95 1.8–3.0 ms; during the
+  intro slide ≤ 8 ms per frame. Before optimisation the moving-cursor
+  median was 3.2–3.9 ms and load had single frames of 50–80 ms; one
+  ≈ 25 ms frame remains at first paint, dominated by the browser's
+  one-off allocation of the full-screen canvas, while the page is still
+  fading in. Budget: median ≤ 3 ms, p95 ≤ 5 ms.
 - `prefers-reduced-motion: reduce` draws one static frame (no drift or
   breathing), re-rendered only when scrolling moves the mask.
 
@@ -329,7 +352,6 @@ upscaling makes the fade a smooth gradient below the glyph spacing.
 | Constant | Value | Reason |
 |---|---|---|
 | `S` | 12 px | Fine grid: smooth rings and a detailed web (2.25× the cells of 18 px). |
-| `FONT_PX` | 8.2 px | ≈ 0.68 S leaves gaps between glyphs. |
 | `MODES` | 80 | 40 looked periodic; 80 gives branching filaments. Setup ≈ 40 ms, sliced. |
 | `WEB_SCALE` | 230 px | Typical void size ≈ 13 cells: several voids per screen. |
 | `K_CUT` | $2\pi/110$ px⁻¹ | Suppresses structure below ≈ 6 cells, which glyphs cannot resolve. |
@@ -337,20 +359,23 @@ upscaling makes the fade a smooth gradient below the glyph spacing.
 | `CROSSING_QUANTILE`, `CROSSING_LEVEL` | 0.85, 1.0 | 15 % of particles shell-crossed (see Calibration). |
 | `BREATH_AMP`, `BREATH_PERIOD` | 6 %, 37 s | Perceptible life without visible pulsing. |
 | `DRIFT_X`, `DRIFT_Y` | 4.5, 1.8 px/s | Slow drift; a feature crosses the screen in minutes. |
-| `THRESH` | 0.9 … 4.4 | Voids blank; filaments graded; tuned on the ASCII render. |
-| `LEVEL_ALPHA` | 0.11 … 0.27 | Compressed range so filaments, not only nodes, are visible. |
+| `GAL_RHO0`, `GAL_RHO_SPAN` | 0.75, 2.4 | Occupation p(ρ): voids empty, filaments sparse, nodes nearly full. |
+| `GAL_SIZE_RHO` | 1.6, 3.0 | Density above which galaxies are drawn medium / large. |
+| `GAL_RADIUS`, `GAL_ALPHA` | 0.75–1.45 px, 0.34–0.52 | Small, soft dots; larger and brighter in dense regions. |
+| `GAL_JITTER` | 0.32 S | Sub-cell offset: breaks the grid regularity while keeping cells distinct. |
 | `READ_GAIN` | 0.7 | Field opacity behind page content relative to the intro. |
 | `SLICE_MS` | 4 ms | Setup work per frame; keeps input latency unaffected. |
 | `CURSOR_THETA_E` | 40 px | Cursor ring ≈ 3.3 glyphs in radius: visible, not dominant. |
-| `TRAIL_DT`, `TRAIL_MIN_STEP`, `TRAIL_N`, `TRAIL_TAU` | 50 ms, 8 px, 6, 0.25 s | Trail ghosts: a short wake of ~0.3 s. |
 | `TEXT_GAP_BASE`, `TEXT_GAP_PER_H` | 14 px, 0.6 | Text critical curve just outside the readability mask. |
 | `TEXT_FIELD_GRID` | 6 px | Precomputed text-lens field resolution (half the glyph spacing). |
 | `CURSOR_RISE`, `CURSOR_DECAY` | 0.12 s, 1.0 s | Ring appears promptly on motion and fades gently at rest. |
 | `AREA_MASS` | 0.5 | Puts the sidebar photo's ring ≈ 20 px outside its edge. |
 | `CORE` | 0.15 θ_E | Softening well inside the ring. |
 | `TAPER_IN`, `TAPER_OUT` | 2, 3 θ_E | Lens influence ends smoothly; bounds per-frame work. |
-| `MU_MIN`, `RING_HALF_CELLS` | 1.5, 1.25 | Ring band half-width ≈ 1.25 S for every lens size. |
-| `MU_SPAN` | 5.3 | Opacity range in μ above the threshold (5 levels). |
+| `RING_BAND` | 0.72 cell | Point-lens ring band half-width: ≥ 1/√2 keeps the digitised circle connected while one cell thick. |
+| `CELL_BUDGET_MS` | 5 ms | Per-frame cap on the cell scan. |
+| `SRC_FLOOR`, `SRC_SAT` | 0.3, 2.2 | Ring brightness from the web behind the lens; floor keeps it complete. |
+| `GLIDE_TAU` | 0.15 s | Decay of remeasurement corrections (no snapping). |
 | `N_ORIENT` | 32 | Whisker angle steps of 5.6°: visually continuous around the ring. |
 | `PHOTO_RAMP` | 0.6–1.8 s | Photo lens mass ramp, aligned with the photo's fade-in. |
 | `FORM_DELAY`, `FORM_DUR` | 0.3 s, 2.2 s | Structure formation on load. |

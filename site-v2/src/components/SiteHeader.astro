@@ -16,9 +16,10 @@ interface Props {
   cvUrl: string;
   profileSrc?: string;
   navItems: NavItem[];
+  backgroundUrl: string;
 }
 
-const { name, tagline, email, github, linkedin, cvUrl, profileSrc, navItems } =
+const { name, tagline, email, github, linkedin, cvUrl, profileSrc, navItems, backgroundUrl } =
   Astro.props;
 
 // Build the word-staggered tagline as an HTML string. Each word becomes an
@@ -78,25 +79,33 @@ const taglineHtml = tagline
   </div>
 
   <div class="mt-8 lg:mt-0 space-y-5 pt-6 lg:border-t lg:border-border">
-    <a
-      href={cvUrl}
-      target="_blank"
-      rel="noopener noreferrer"
-      class="load-fade-up group inline-flex items-center gap-2 font-mono text-xs uppercase tracking-[0.14em] text-accent"
-      style="--i: 8"
-    >
-      <span>View CV</span>
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        class="w-3.5 h-3.5 transition-transform duration-200 motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5"
+    <div class="load-fade-up flex flex-wrap items-center gap-x-6 gap-y-2" style="--i: 8">
+      <a
+        href={cvUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="group inline-flex items-center gap-2 font-mono text-xs uppercase tracking-[0.14em] text-accent"
       >
-        <path d="M7 17L17 7M17 7H8M17 7V16" />
-      </svg>
-    </a>
+        <span>View CV</span>
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          class="w-3.5 h-3.5 transition-transform duration-200 motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5"
+        >
+          <path d="M7 17L17 7M17 7H8M17 7V16" />
+        </svg>
+      </a>
+      <a
+        href={backgroundUrl}
+        class="group inline-flex items-center gap-2 font-mono text-xs uppercase tracking-[0.14em] text-accent"
+      >
+        <span>About the background</span>
+        <span aria-hidden="true" class="transition-transform duration-200 motion-safe:group-hover:translate-x-0.5">→</span>
+      </a>
+    </div>
 
     <div class="load-fade-up flex items-center justify-between gap-4" style="--i: 9">
       <Socials email={email} github={github} linkedin={linkedin} />

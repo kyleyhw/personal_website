@@ -50,28 +50,30 @@ const prose = [
     </h1>
     <p class="max-w-2xl font-serif italic text-lg text-fg-muted mb-16">
       A two-dimensional cosmic web, formed by the Zel'dovich approximation
-      and gravitationally lensed by your cursor and the profile photo.
+      and gravitationally lensed by the cursor, the profile photo, the name and the section headings.
     </p>
 
     <main class="space-y-20 pb-16">
-      <Section id="overview" label="What you are seeing">
+      <Section id="overview" label="Overview">
         <div class={prose}>
           <p>
-            Behind the page is a grid of monospace glyphs whose density traces
-            a <strong>cosmic web</strong>: empty voids, thin filaments and
+            Behind the page is a field of small dots — galaxies — tracing a
+            <strong>cosmic web</strong>: empty voids, thin filaments and
             dense nodes, the large-scale pattern into which matter collapses
-            under gravity. Each visit draws a new random universe; it breathes
+            under gravity, as seen in galaxy redshift surveys. Each visit draws a new random universe; it breathes
             and drifts slowly.
           </p>
           <p>
-            Your <strong>cursor</strong> and the <strong>profile photo</strong>
-            are point-mass <strong>gravitational lenses</strong>. The web is
-            deflected around them, and where the magnification of background
-            sources diverges an <strong>Einstein ring</strong> appears, drawn
-            as short strokes aligned with the gravitational shear. The cursor's
-            ring is orange; it grows while the cursor moves, leaves a short
-            fading trail, and fades when it rests. Your name and the section
-            headings are lenses too, with mass that follows their letters.
+            The <strong>cursor</strong> and the <strong>profile photo</strong>
+            are point-mass <strong>gravitational lenses</strong>; the name and
+            the section headings are extended lenses whose mass follows their
+            letterforms. The web is deflected around every lens, and where the
+            magnification of background sources diverges an
+            <strong>Einstein ring</strong> appears, drawn as short strokes
+            aligned with the gravitational shear. Each ring is an image of the
+            web behind its lens: bright arcs form where filaments pass behind
+            and slide around the ring as the web drifts. The cursor's ring is
+            orange; it grows while the cursor moves and fades when it rests.
           </p>
           <p>
             On load, the web condenses out of a uniform lattice — the
@@ -107,7 +109,7 @@ const prose = [
             <Fragment set:html={m("\\lambda_1", ",")} /> when
             <Fragment set:html={m("D\\lambda_1 = 1", ",")} /> forming sheets
             ("pancakes") and, where they intersect, filaments. In two
-            dimensions the sheets are the filaments you see, and their
+            dimensions the sheets are the visible filaments, and their
             intersections are the nodes.
           </p>
           <p>
@@ -128,9 +130,11 @@ const prose = [
             itself: it is chosen so that 15% of particles are past first shell
             crossing, which gives a connected web around empty voids. The
             particles are deposited on the grid with cloud-in-cell weights,
-            smoothed with a 1-2-1 binomial kernel, and the density is mapped to
-            glyphs: blank in voids, <code>· : - +</code> along filaments,
-            <code>* #</code> at nodes.
+            smoothed with a 1-2-1 binomial kernel, and the density is sampled by
+            galaxies: each grid cell holds one potential galaxy, drawn with a
+            probability that rises with the local density, so voids are empty,
+            filaments are traced by chains of dots, and nodes are crowded with
+            larger, brighter galaxies.
           </p>
         </div>
       </Section>
@@ -164,9 +168,9 @@ const prose = [
             lensing moves and stretches structure without brightening it.
           </p>
           <p>
-            Your name and the section headings are extended lenses: their
-            mass follows the rendered letterforms, so their critical curves
-            trace the shape of each word. The photo's mass is proportional to its area,
+            The name and the section headings are extended lenses: their
+            surface mass density follows the rendered letterforms, so their
+            critical curves trace the shape of each word. The photo's mass is proportional to its area,
             <Fragment set:html={m("\\theta_E = \\sqrt{0.5\\,wh}", ".")} /> The cursor's
             mass grows while it moves and decays at rest; the radius follows as
             <Fragment set:html={m("\\theta_E \\propto \\sqrt{M}", ".")} />
@@ -191,17 +195,19 @@ const prose = [
           </p>
           <Fragment set:html={M("\\mu \\approx \\frac{\\theta_E}{4\\,|\\theta - \\theta_E|},")} />
           <p>
-            so the region above a magnification threshold is an annulus whose
-            width grows with <Fragment set:html={m("\\theta_E", ";")} /> the threshold
-            is scaled with each lens so every ring has the same width on
-            screen. Inside the annulus each cell draws a short stroke — a
+            so magnification is highest in a thin band around the critical
+            circle. Each grid cell in that band draws a short stroke — a
             <strong>shear whisker</strong>, as in plots of weak-lensing shear
             <a href="#ref-3">[3]</a> — along the stretch direction, the
             eigenvector of <Fragment set:html={m("\\mathbf A")} /> with the
-            smaller eigenvalue. For a point lens that direction is tangential,
-            so the whiskers trace the ring; their opacity rises with
-            <Fragment set:html={m("\\ln\\mu", ",")} /> brightest on the critical
-            curve.
+            smaller eigenvalue, which for a point lens is exactly tangential.
+            For the text lenses the critical curve is traced as the zero
+            contour of <Fragment set:html={m("\\det\\mathbf A", ",")} /> giving a
+            single clean line around each word.
+            A whisker's brightness is the magnified light of the web at its
+            source position, <Fragment set:html={m("\\mu\\,\\rho(\\boldsymbol\\beta)", ":")} />
+            the ring is literally an image of the structure behind the lens,
+            so it brightens into arcs where a filament lies behind it.
           </p>
         </div>
       </Section>
@@ -216,9 +222,9 @@ const prose = [
               sprite changed are redrawn.
             </li>
             <li>
-              <strong>Cached lens field.</strong> The photo moves only on
-              scroll, so its deflection and Jacobian are cached per cell; only
-              the cursor is evaluated live.
+              <strong>Cached lens field.</strong> The photo, name and headings
+              move only on scroll, so their deflection and Jacobian are cached
+              per cell; only the cursor is evaluated live.
             </li>
             <li>
               <strong>Readability mask.</strong> Text line boxes are measured
@@ -227,8 +233,9 @@ const prose = [
             </li>
             <li>
               <strong>Latency.</strong> Setup runs in slices of at most 4 ms so
-              loading never blocks input; the per-frame script takes about
-              1–2 ms. Reduced-motion users get a single static frame.
+              loading never blocks input. Nothing full-screen is redrawn per
+              frame — fades are CSS opacity and the mask is a CSS-scaled
+              layer — so the per-frame script takes about 1 ms. Reduced-motion users get a single static frame.
             </li>
           </ul>
           <p>
