@@ -7,27 +7,41 @@ interface Props {
 
 const { email, github, linkedin } = Astro.props;
 
-const iconClass =
-  "w-5 h-5 text-fg-muted hover:text-accent transition-colors duration-200";
+const linkClass =
+  "inline-flex items-center justify-center w-8 h-8 rounded-lg border border-transparent " +
+  "text-fg-muted hover:text-accent hover:border-border hover:bg-bg-elevated/70 " +
+  "transition-all duration-200";
+
+const iconClass = "w-4 h-4";
 ---
 
-<ul class="flex items-center gap-5" aria-label="Social links">
+<ul class="flex items-center gap-2.5" aria-label="Social links">
   <li>
-    <a href={`mailto:${email}`} aria-label="Email" class="inline-block">
+    <a href={`mailto:${email}`} aria-label="Email" title={email} class={linkClass}>
       <svg
         xmlns="http://www.w3.org/2000/svg"
         viewBox="0 0 24 24"
-        fill="currentColor"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
         class={iconClass}
       >
-        <path
-          d="M0 3v18h24v-18h-24zm21.518 2l-9.518 7.713-9.518-7.713h19.036zm-19.518 14v-11.817l10 8.104 10-8.104v11.817h-20z"
-        />
+        <rect x="2" y="4" width="20" height="16" rx="2" />
+        <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
       </svg>
     </a>
   </li>
   <li>
-    <a href={github} target="_blank" rel="noopener noreferrer" aria-label="GitHub" class="inline-block">
+    <a
+      href={github}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="GitHub"
+      title="GitHub"
+      class={linkClass}
+    >
       <svg
         xmlns="http://www.w3.org/2000/svg"
         viewBox="0 0 24 24"
@@ -41,7 +55,14 @@ const iconClass =
     </a>
   </li>
   <li>
-    <a href={linkedin} target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" class="inline-block">
+    <a
+      href={linkedin}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="LinkedIn"
+      title="LinkedIn"
+      class={linkClass}
+    >
       <svg
         xmlns="http://www.w3.org/2000/svg"
         viewBox="0 0 24 24"

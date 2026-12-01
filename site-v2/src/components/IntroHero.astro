@@ -1,4 +1,6 @@
 ---
+import CursorGlyphField from "./CursorGlyphField.astro";
+
 /* ============================================================
    IntroHero — full-viewport welcome that morphs into the
    sticky-sidebar layout on the user's first scroll input.
@@ -54,7 +56,8 @@ const { name, profileSrc } = Astro.props;
 <div id="intro-spacer" data-intro-spacer aria-hidden="true"></div>
 
 <div id="intro-overlay" data-intro-overlay aria-hidden="true">
-  <div class="intro-stack">
+  <CursorGlyphField variant="intro" />
+  <div class="intro-stack z-10">
     <img class="intro-photo intro-fade-in serif-display" src={profileSrc} alt="" width="96" height="96" />
     <h1 class="intro-name intro-fade-in serif-display" style="--i: 1">{name}</h1>
     <div class="intro-cue intro-fade-in" style="--i: 3" aria-hidden="true">

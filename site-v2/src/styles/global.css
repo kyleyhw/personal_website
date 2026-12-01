@@ -21,20 +21,29 @@
   --bg-elevated: #FFFFFF;
   --fg: #0A0A0A;
   --fg-muted: #52525B;
-  --fg-subtle: #A1A1AA;
+  --fg-subtle: #8F8F98;
+  --border: rgba(10, 10, 10, 0.08);
+  --border-strong: rgba(10, 10, 10, 0.16);
+  --surface-hover: rgba(255, 255, 255, 0.78);
   --accent: #EA580C;
   --accent-soft: color-mix(in srgb, var(--accent) 8%, transparent);
+  --accent-glow: color-mix(in srgb, var(--accent) 16%, transparent);
 
   color-scheme: light;
 }
 
 [data-theme="dark"] {
   --bg: #0A0A0A;
-  --bg-elevated: #141414;
+  --bg-elevated: #141416;
   --fg: #FAFAFA;
   --fg-muted: #A1A1AA;
-  --fg-subtle: #52525B;
+  --fg-subtle: #666670;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --surface-hover: rgba(255, 255, 255, 0.035);
   --accent: #FF6A2C;
+  --accent-soft: color-mix(in srgb, var(--accent) 11%, transparent);
+  --accent-glow: color-mix(in srgb, var(--accent) 20%, transparent);
 
   color-scheme: dark;
 }
@@ -42,7 +51,7 @@
 /* ============================================================
    Tailwind @theme — exposes runtime tokens as utilities.
    Usage: bg-bg, bg-bg-elevated, text-fg, text-fg-muted,
-          text-accent, font-sans, font-serif, font-mono, etc.
+          text-accent, border-border, font-sans, font-serif, etc.
    ============================================================ */
 @theme {
   --color-bg: var(--bg);
@@ -50,6 +59,9 @@
   --color-fg: var(--fg);
   --color-fg-muted: var(--fg-muted);
   --color-fg-subtle: var(--fg-subtle);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-surface-hover: var(--surface-hover);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
 
@@ -70,9 +82,60 @@ html {
   transition: background-color 300ms ease, color 300ms ease;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
 body {
   margin: 0;
   min-height: 100dvh;
+  position: relative;
+}
+
+/* Quiet top atmospheric sheen so the background reads as an
+   intentional editorial surface rather than a flat hex fill. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 80% 42% at 50% -12%,
+    color-mix(in srgb, var(--accent) 4%, transparent),
+    transparent 68%
+  );
+}
+
+/* Hairline reading-progress thread pinned to the top viewport edge. */
+.scroll-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1.5px;
+  z-index: 40;
+  pointer-events: none;
+  transform-origin: left center;
+  transform: scaleX(var(--scroll-progress, 0));
+  background: var(--accent);
+  opacity: 0.55;
+  will-change: transform;
+}
+
+html[data-intro-active="true"] .scroll-progress {
+  opacity: 0;
+}
+
+/* Hide scrollbars cleanly on the mobile horizontal nav strip. */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 ::selection {
@@ -348,8 +411,12 @@ html[data-intro-fading="true"] [data-intro-overlay] {
   height: 12rem;
   border-radius: 9999px;
   object-fit: cover;
-  outline: 1px solid var(--fg-subtle);
+  outline: 1px solid var(--border-strong);
   outline-offset: -1px;
+  box-shadow:
+    0 0 0 6px var(--bg),
+    0 0 0 7px var(--border),
+    0 12px 32px -18px rgba(0, 0, 0, 0.22);
 }
 
 .intro-name {
